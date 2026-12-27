@@ -11,6 +11,10 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     aboutdialog.cpp
     aboutdialog.h
     aboutdialog.ui
+    achievement_list.cpp
+    achievement_list.h
+    achievement_popup.cpp
+    achievement_popup.h
     applets/mii_selector.cpp
     applets/mii_selector.h
     applets/swkbd.cpp
@@ -178,6 +182,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     uisettings.h
     user_data_migration.cpp
     user_data_migration.h
+    util/achievement_icon.cpp
+    util/achievement_icon.h
     util/clickable_label.cpp
     util/clickable_label.h
     util/graphics_device_info.cpp
@@ -222,6 +228,7 @@ file(GLOB COMPAT_LIST
      ${PROJECT_BINARY_DIR}/dist/compatibility_list/compatibility_list.json)
 file(GLOB_RECURSE ICONS ${PROJECT_SOURCE_DIR}/dist/icons/*)
 file(GLOB_RECURSE THEMES ${PROJECT_SOURCE_DIR}/dist/qt_themes/*)
+set(ACHIEVEMENTS ${PROJECT_SOURCE_DIR}/dist/achievements/achievements.qrc)
 
 if (ENABLE_SURFACE_VIEWER)
     target_sources(citra_qt PRIVATE
@@ -295,6 +302,7 @@ endif()
 
 target_sources(citra_qt
     PRIVATE
+        ${ACHIEVEMENTS}
         ${COMPAT_LIST}
         ${ICONS}
         ${LANGUAGES}

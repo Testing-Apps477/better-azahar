@@ -40,6 +40,8 @@
 #endif
 #include "citra_meta/common_strings.h"
 #include "citra_qt/aboutdialog.h"
+#include "citra_qt/achievement_list.h"
+#include "citra_qt/achievement_popup.h"
 #include "citra_qt/applets/mii_selector.h"
 #include "citra_qt/applets/swkbd.h"
 #include "citra_qt/bootmanager.h"
@@ -425,6 +427,20 @@ GMainWindow::GMainWindow(Core::System& system_)
 
     system.RegisterInfoLEDColorChanged([this]() { emit InfoLEDColorChanged(); });
 
+    system.AchievementEngine().SetBuiltinProvider([](u64 title_id) -> std::optional<std::string> {
+        QFile file(QStringLiteral(":/achievements/%1.json")
+                       .arg(QString::fromStdString(fmt::format("{:016X}", title_id))));
+        if (!file.open(QIODevice::ReadOnly)) {
+            return std::nullopt;
+        }
+        return file.readAll().toStdString();
+    });
+    system.AchievementEngine().SetUnlockCallback([this](const Achievements::AchievementInfo& info) {
+        emit AchievementUnlocked(QString::fromStdString(info.title),
+                                 QString::fromStdString(info.description),
+                                 static_cast<int>(info.points));
+    });
+
     LoadTranslation();
 
     if (Settings::values.pica_debugging) {
@@ -705,6 +721,14 @@ void GMainWindow::InitializeWidgets() {
         auto led_color = system.GetInfoLEDColor();
         notification_led->setColor(QColor(led_color.r(), led_color.g(), led_color.b()));
     });
+
+    achievement_popup = new AchievementPopup(this);
+    connect(this, &GMainWindow::AchievementUnlocked, this,
+            [this](const QString& title, const QString& description, int points) {
+                if (emulation_running) {
+                    achievement_popup->ShowUnlock(render_window, title, description, points);
+                }
+            });
 
     statusBar()->setVisible(true);
 
@@ -1260,6 +1284,7 @@ void GMainWindow::ConnectMenuEvents() {
     });
     connect_menu(ui->action_Configure, &GMainWindow::OnConfigure, QAction::PreferencesRole);
     connect_menu(ui->action_Configure_Current_Game, &GMainWindow::OnConfigurePerGame);
+    connect_menu(ui->action_Achievements, &GMainWindow::OnShowAchievements);
 
     // View
     connect_menu(ui->action_Single_Window_Mode, &GMainWindow::ToggleWindowMode);
@@ -1361,6 +1386,7 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Stop,
         ui->action_Restart,
         ui->action_Configure_Current_Game,
+        ui->action_Achievements,
         ui->action_Report_Compatibility,
         ui->action_Load_Amiibo,
         ui->action_Remove_Amiibo,
@@ -1838,6 +1864,7 @@ void GMainWindow::ShutdownGame() {
     game_fps_label->setVisible(false);
     emu_frametime_label->setVisible(false);
     notification_led->setColor(QColor(0, 0, 0));
+    achievement_popup->Clear();
 
     UpdateSaveStates();
 
@@ -4581,6 +4608,16 @@ void GMainWindow::OnConfigurePerGame() {
     OpenPerGameConfiguration(title_id, game_path);
 }
 
+void GMainWindow::OnShowAchievements() {
+    if (!achievement_list) {
+        achievement_list = new AchievementListDialog(system.AchievementEngine(), this);
+        achievement_list->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    achievement_list->show();
+    achievement_list->raise();
+    achievement_list->activateWindow();
+}
+
 void GMainWindow::OpenPerGameConfiguration(u64 title_id, const QString& file_name) {
     Settings::SetConfiguringGlobal(false);
     ConfigurePerGame dialog(this, title_id, file_name, gl_renderer, physical_devices, system);
@@ -4886,6 +4923,7 @@ int LaunchQtFrontend(int argc, char* argv[]) {
 
     // Required when using .qrc resources from within a static library.
     // See https://doc.qt.io/qt-5/resources.html#using-resources-in-a-library
+    Q_INIT_RESOURCE(achievements);
     Q_INIT_RESOURCE(compatibility_list);
     Q_INIT_RESOURCE(theme_colorful);
     Q_INIT_RESOURCE(theme_colorful_dark);

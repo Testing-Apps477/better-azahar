@@ -1,0 +1,66 @@
+# Achievement files
+
+Each file holds the achievements of one game and is named after its title ID, such as
+`0004000000055E00.json`. Files in this directory are built into the emulator if they are listed in
+`achievements.qrc`. A file with the same name in the `achievements` folder of the user directory is
+used instead of the built-in one, so a set can be changed without building the emulator.
+
+Unlocked achievements are saved in `achievements/progress/<title ID>.json` in the user directory.
+
+## Format
+
+```json
+{
+    "format_version": 1,
+    "game": "Example Game",
+    "title_ids": ["0004000000000000"],
+    "guard": {"left": {"read": "u32", "addr": "0x08001000"}, "op": "==", "right": "0x45564153"},
+    "variants": [{"name": "1.1", "addr_shift": "0x10"}],
+    "achievements": [
+        {
+            "id": "coins-100",
+            "title": "Pocket Money",
+            "description": "Hold 100 coins.",
+            "points": 5,
+            "condition": {"left": {"read": "u16", "addr": "0x08001004"}, "op": ">=", "right": 100},
+            "progress": {"value": {"read": "u16", "addr": "0x08001004"}, "target": 100}
+        }
+    ]
+}
+```
+
+| Entry | Meaning |
+| --- | --- |
+| `guard` | Optional condition that has to be true before anything is checked, such as "a save is loaded". |
+| `variants` | Optional. Other game versions that have the same data at different addresses. The guard is tried without a shift first, then with the `addr_shift` of each variant. The shift is added to every address. |
+| `id` | Unique, and must never change, as saved progress refers to it. |
+| `hidden` | Optional. If `true`, the title and description are secret until the achievement is unlocked. |
+| `hold` | Optional, 3 by default. Number of consecutive checks the condition has to be true for. There are 10 checks per second. |
+| `progress` | Optional. Shown as `value / target` in the achievement list. |
+
+A condition that is already true when a save is loaded unlocks the achievement.
+
+### Conditions
+
+- `{"all": [...]}` and `{"any": [...]}`, tested in order until the result is known
+- `{"not": condition}`
+- `{"left": value, "op": "==", "right": value}`, where `op` is `==`, `!=`, `<`, `<=`, `>` or `>=`
+
+A comparison that reads memory that is not mapped never counts as true, not even inside `not`.
+
+### Values
+
+- A whole number, or a hexadecimal string such as `"0x1F"`
+- `{"read": "u16", "addr": "0x..."}` reads a little-endian `u8`, `u16` or `u32`. The optional
+  `mask` is applied with AND.
+- `{"count_bits": {"addr": "0x...", "length": 8}}` counts the bits set in `length` bytes. `addrs`
+  can be used instead of `addr` to combine several ranges with OR first. The optional `mask` has two
+  hexadecimal digits for each byte, in address order.
+- `{"count_slots": {"addr": "0x...", "slots": 10}}` counts the entries that are in use in a list of
+  `u16` item and `u16` quantity pairs.
+- `{"sum": [value, ...]}`
+- `{"prev": value}` is what the value was at the previous check. Use it with a `hold` of 1.
+
+`read`, `count_bits` and `count_slots` accept a `pointer`, a list of offsets. For each offset, a
+`u32` pointer is read from the current address and the offset is added to it. The result is the
+address that is used.

@@ -16,6 +16,7 @@
 #include <QFutureWatcher>
 #endif
 #include <QMainWindow>
+#include <QPointer>
 #include <QPushButton>
 #include <QString>
 #include <QTimer>
@@ -57,6 +58,8 @@ class MicroProfileDialog;
 #endif
 class MultiplayerState;
 class ProfilerWidget;
+class AchievementListDialog;
+class AchievementPopup;
 class QFileOpenEvent;
 template <typename>
 class QFutureWatcher;
@@ -182,6 +185,7 @@ signals:
     void BundleFinished(bool is_bundle, bool success);
     void CIAInstallFinished();
     void InfoLEDColorChanged();
+    void AchievementUnlocked(QString title, QString description, int points);
     // Signal that tells widgets to update icons to use the current theme
     void UpdateThemedIcons();
     void InstalledTitlesChanged();
@@ -283,6 +287,7 @@ private slots:
     void OnGameListShowList(bool show);
     void OnGameListOpenPerGameProperties(const QString& file);
     void OnConfigurePerGame();
+    void OnShowAchievements();
     void OnMenuLoadFile();
     void OnMenuSetUpSystemFiles();
     void OnMenuInstallCIA();
@@ -407,6 +412,9 @@ private:
     MultiplayerState* multiplayer_state = nullptr;
 
     LedWidget* notification_led = nullptr;
+
+    AchievementPopup* achievement_popup = nullptr;
+    QPointer<AchievementListDialog> achievement_list;
 
     // Created before `config` to ensure that emu data directory
     // isn't created before the check is performed

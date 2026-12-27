@@ -52,6 +52,7 @@ namespace FileUtil {
 
 // User paths for GetUserPath
 enum class UserPath {
+    AchievementsDir,
     CacheDir,
     CheatsDir,
     ConfigDir,

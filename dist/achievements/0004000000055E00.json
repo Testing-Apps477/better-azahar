@@ -1,0 +1,3252 @@
+{
+ "format_version": 1,
+ "game": "Pokémon Y",
+ "title_ids": [
+  "0004000000055E00"
+ ],
+ "variants": [
+  {
+   "name": "1.5",
+   "addr_shift": "0x10"
+  }
+ ],
+ "guard": {
+  "all": [
+   {
+    "left": {
+     "read": "u32",
+     "addr": "0x8C6A68C"
+    },
+    "op": "!=",
+    "right": 0
+   },
+   {
+    "left": {
+     "read": "u32",
+     "addr": "0x8C79C24"
+    },
+    "op": "==",
+    "right": {
+     "sum": [
+      {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      },
+      384
+     ]
+    }
+   },
+   {
+    "all": [
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C79C30"
+      },
+      "op": "==",
+      "right": 25
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C79C2C"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   }
+  ]
+ },
+ "achievements": [
+  {
+   "id": "starter",
+   "title": "A Partner for Life",
+   "description": "Choose your first Pokémon.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "any": [
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A929",
+         "mask": "0x2"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A929",
+         "mask": "0x10"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A929",
+         "mask": "0x80"
+        },
+        "op": "!=",
+        "right": 0
+       }
+      ]
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "pokedex",
+   "title": "Pocket Encyclopedia",
+   "description": "Receive the Pokédex.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C7A802",
+       "mask": "0x4"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "badge_1",
+   "title": "First Badge",
+   "description": "Earn your first Gym Badge.",
+   "points": 10,
+   "condition": {
+    "left": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "op": ">=",
+    "right": 1
+   },
+   "hold": 10
+  },
+  {
+   "id": "badge_2",
+   "title": "Two of a Kind",
+   "description": "Earn 2 Gym Badges.",
+   "points": 10,
+   "condition": {
+    "left": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "op": ">=",
+    "right": 2
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "target": 2
+   }
+  },
+  {
+   "id": "badge_3",
+   "title": "Three in the Case",
+   "description": "Earn 3 Gym Badges.",
+   "points": 10,
+   "condition": {
+    "left": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "op": ">=",
+    "right": 3
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "target": 3
+   }
+  },
+  {
+   "id": "badge_4",
+   "title": "Halfway There",
+   "description": "Earn 4 Gym Badges.",
+   "points": 10,
+   "condition": {
+    "left": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "op": ">=",
+    "right": 4
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "target": 4
+   }
+  },
+  {
+   "id": "badge_5",
+   "title": "High Five",
+   "description": "Earn 5 Gym Badges.",
+   "points": 10,
+   "condition": {
+    "left": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "op": ">=",
+    "right": 5
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "target": 5
+   }
+  },
+  {
+   "id": "badge_6",
+   "title": "Six Shooter",
+   "description": "Earn 6 Gym Badges.",
+   "points": 10,
+   "condition": {
+    "left": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "op": ">=",
+    "right": 6
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "target": 6
+   }
+  },
+  {
+   "id": "badge_7",
+   "title": "Lucky Seven",
+   "description": "Earn 7 Gym Badges.",
+   "points": 10,
+   "condition": {
+    "left": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "op": ">=",
+    "right": 7
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "target": 7
+   }
+  },
+  {
+   "id": "badge_8",
+   "title": "Full Case",
+   "description": "Earn all eight Gym Badges.",
+   "points": 25,
+   "condition": {
+    "left": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "op": ">=",
+    "right": 8
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C6A6A0",
+      "length": 1
+     }
+    },
+    "target": 8
+   }
+  },
+  {
+   "id": "skates",
+   "title": "Rolling Start",
+   "description": "Get your Roller Skates.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C7A802",
+       "mask": "0x20"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "skate_tricks",
+   "title": "Show-Off",
+   "description": "Be able to perform all four Roller Skate tricks.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "all": [
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A805",
+         "mask": "0x40"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A806",
+         "mask": "0x1"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A806",
+         "mask": "0x2"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A806",
+         "mask": "0x8"
+        },
+        "op": "!=",
+        "right": 0
+       }
+      ]
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "fly_10",
+   "title": "Frequent Flyer",
+   "description": "Unlock 10 places to Fly to.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addr": "0x8C7A80C",
+        "length": 3,
+        "mask": "F7FF0F"
+       }
+      },
+      "op": ">=",
+      "right": 10
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C7A80C",
+      "length": 3,
+      "mask": "F7FF0F"
+     }
+    },
+    "target": 10
+   }
+  },
+  {
+   "id": "fly_all",
+   "title": "Seen It All",
+   "description": "Unlock every place you can Fly to.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addr": "0x8C7A80C",
+        "length": 3,
+        "mask": "F7FF0F"
+       }
+      },
+      "op": ">=",
+      "right": 19
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C7A80C",
+      "length": 3,
+      "mask": "F7FF0F"
+     }
+    },
+    "target": 19
+   }
+  },
+  {
+   "id": "champion",
+   "title": "Hall of Fame",
+   "description": "Enter the Hall of Fame.",
+   "points": 50,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C7A802",
+       "mask": "0x1"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "champion_again",
+   "title": "Still Got It",
+   "description": "Defend your title.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u16",
+       "addr": "0x8C82C24"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "mega",
+   "title": "Beyond Evolution",
+   "description": "Unlock Mega Evolution.",
+   "points": 10,
+   "hidden": true,
+   "condition": {
+    "left": {
+     "read": "u8",
+     "addr": "0x8C79D76",
+     "mask": "0x1"
+    },
+    "op": "!=",
+    "right": 0
+   },
+   "hold": 10
+  },
+  {
+   "id": "caught_10",
+   "title": "Getting Started",
+   "description": "Own 10 different species.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addr": "0x8C7A8D8",
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 10
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C7A8D8",
+      "length": 96
+     }
+    },
+    "target": 10
+   }
+  },
+  {
+   "id": "caught_30",
+   "title": "Budding Collector",
+   "description": "Own 30 different species.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addr": "0x8C7A8D8",
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 30
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C7A8D8",
+      "length": 96
+     }
+    },
+    "target": 30
+   }
+  },
+  {
+   "id": "caught_60",
+   "title": "Box Filler",
+   "description": "Own 60 different species.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addr": "0x8C7A8D8",
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 60
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C7A8D8",
+      "length": 96
+     }
+    },
+    "target": 60
+   }
+  },
+  {
+   "id": "caught_100",
+   "title": "Triple Digits",
+   "description": "Own 100 different species.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addr": "0x8C7A8D8",
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 100
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C7A8D8",
+      "length": 96
+     }
+    },
+    "target": 100
+   }
+  },
+  {
+   "id": "caught_150",
+   "title": "The Original Goal",
+   "description": "Own 150 different species.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addr": "0x8C7A8D8",
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 150
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C7A8D8",
+      "length": 96
+     }
+    },
+    "target": 150
+   }
+  },
+  {
+   "id": "caught_200",
+   "title": "Serious Collector",
+   "description": "Own 200 different species.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addr": "0x8C7A8D8",
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 200
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C7A8D8",
+      "length": 96
+     }
+    },
+    "target": 200
+   }
+  },
+  {
+   "id": "caught_300",
+   "title": "Kalos Connoisseur",
+   "description": "Own 300 different species.",
+   "points": 50,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addr": "0x8C7A8D8",
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 300
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addr": "0x8C7A8D8",
+      "length": 96
+     }
+    },
+    "target": 300
+   }
+  },
+  {
+   "id": "seen_50",
+   "title": "Sightseer",
+   "description": "See 50 different species.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addrs": [
+         "0x8C7A938",
+         "0x8C7A998",
+         "0x8C7A9F8",
+         "0x8C7AA58"
+        ],
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 50
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addrs": [
+       "0x8C7A938",
+       "0x8C7A998",
+       "0x8C7A9F8",
+       "0x8C7AA58"
+      ],
+      "length": 96
+     }
+    },
+    "target": 50
+   }
+  },
+  {
+   "id": "seen_150",
+   "title": "Field Researcher",
+   "description": "See 150 different species.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addrs": [
+         "0x8C7A938",
+         "0x8C7A998",
+         "0x8C7A9F8",
+         "0x8C7AA58"
+        ],
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 150
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addrs": [
+       "0x8C7A938",
+       "0x8C7A998",
+       "0x8C7A9F8",
+       "0x8C7AA58"
+      ],
+      "length": 96
+     }
+    },
+    "target": 150
+   }
+  },
+  {
+   "id": "seen_300",
+   "title": "Eyes Everywhere",
+   "description": "See 300 different species.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addrs": [
+         "0x8C7A938",
+         "0x8C7A998",
+         "0x8C7A9F8",
+         "0x8C7AA58"
+        ],
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 300
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_bits": {
+      "addrs": [
+       "0x8C7A938",
+       "0x8C7A998",
+       "0x8C7A9F8",
+       "0x8C7AA58"
+      ],
+      "length": 96
+     }
+    },
+    "target": 300
+   }
+  },
+  {
+   "id": "shiny_seen",
+   "title": "What Was That Sparkle?",
+   "description": "See a Shiny Pokémon.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_bits": {
+        "addrs": [
+         "0x8C7A9F8",
+         "0x8C7AA58"
+        ],
+        "length": 96
+       }
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "eevee_all",
+   "title": "One Big Family",
+   "description": "Own Eevee and all eight of its evolutions.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "all": [
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A8E8",
+         "mask": "0x10"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A8E8",
+         "mask": "0x20"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A8E8",
+         "mask": "0x40"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A8E8",
+         "mask": "0x80"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A8F0",
+         "mask": "0x8"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A8F0",
+         "mask": "0x10"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A912",
+         "mask": "0x20"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A912",
+         "mask": "0x40"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A92F",
+         "mask": "0x8"
+        },
+        "op": "!=",
+        "right": 0
+       }
+      ]
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "fossil",
+   "title": "Back from the Past",
+   "description": "Restore a Fossil.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u16",
+       "addr": "0x8C82C48"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "fishing",
+   "title": "Gone Fishing",
+   "description": "Catch a Pokémon while fishing.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82AB4"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "nickname",
+   "title": "I Shall Call You...",
+   "description": "Give a Pokémon a nickname.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82B14"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "kanto_starter",
+   "title": "An Old Friend",
+   "description": "Receive a second starter Pokémon.",
+   "points": 10,
+   "hidden": true,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "read": "u16",
+       "addr": "0x8C7A43E"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "snorlax",
+   "title": "Rise and Shine",
+   "description": "Own a Snorlax.",
+   "points": 10,
+   "hidden": true,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C7A8E9",
+       "mask": "0x40"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "yveltal",
+   "title": "Wings of Destruction",
+   "description": "Own Yveltal.",
+   "points": 25,
+   "hidden": true,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C7A931",
+       "mask": "0x10"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "zygarde",
+   "title": "Order Restored",
+   "description": "Own Zygarde.",
+   "points": 25,
+   "hidden": true,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C7A931",
+       "mask": "0x20"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "mewtwo",
+   "title": "The Strongest",
+   "description": "Own Mewtwo.",
+   "points": 25,
+   "hidden": true,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C7A8EA",
+       "mask": "0x20"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "bird",
+   "title": "Catch Me If You Can",
+   "description": "Own Articuno, Zapdos or Moltres.",
+   "points": 25,
+   "hidden": true,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C7A8CC"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        692
+       ]
+      }
+     },
+     {
+      "any": [
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A8E9",
+         "mask": "0x80"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A8EA",
+         "mask": "0x1"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A8EA",
+         "mask": "0x2"
+        },
+        "op": "!=",
+        "right": 0
+       }
+      ]
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "evolve_1",
+   "title": "Growing Up",
+   "description": "Evolve a Pokémon.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82ABC"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "evolve_15",
+   "title": "Growth Spurt",
+   "description": "Evolve Pokémon 15 times.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82ABC"
+      },
+      "op": ">=",
+      "right": 15
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82ABC"
+    },
+    "target": 15
+   }
+  },
+  {
+   "id": "evolve_50",
+   "title": "Evolutionary Biologist",
+   "description": "Evolve Pokémon 50 times.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82ABC"
+      },
+      "op": ">=",
+      "right": 50
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82ABC"
+    },
+    "target": 50
+   }
+  },
+  {
+   "id": "hatch_1",
+   "title": "New Life",
+   "description": "Hatch an Egg.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82AB8"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "hatch_10",
+   "title": "Nursery Regular",
+   "description": "Hatch 10 Eggs.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82AB8"
+      },
+      "op": ">=",
+      "right": 10
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82AB8"
+    },
+    "target": 10
+   }
+  },
+  {
+   "id": "hatch_50",
+   "title": "Egg Marathon",
+   "description": "Hatch 50 Eggs.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82AB8"
+      },
+      "op": ">=",
+      "right": 50
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82AB8"
+    },
+    "target": 50
+   }
+  },
+  {
+   "id": "super_training_1",
+   "title": "Warm-Up",
+   "description": "Clear a Super Training regimen.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BA0"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "super_training_25",
+   "title": "In Peak Condition",
+   "description": "Clear 25 Super Training regimens.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BA0"
+      },
+      "op": ">=",
+      "right": 25
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82BA0"
+    },
+    "target": 25
+   }
+  },
+  {
+   "id": "puffs",
+   "title": "Sweet Tooth",
+   "description": "Hold 20 Poké Puffs at once.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C67284"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        596
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C672EC"
+      },
+      "op": ">=",
+      "right": 20
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C672EC"
+    },
+    "target": 20
+   }
+  },
+  {
+   "id": "trainers_25",
+   "title": "Eye Contact",
+   "description": "Fight 25 Trainer battles.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82AAC"
+      },
+      "op": ">=",
+      "right": 25
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82AAC"
+    },
+    "target": 25
+   }
+  },
+  {
+   "id": "trainers_100",
+   "title": "Rival to All",
+   "description": "Fight 100 Trainer battles.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82AAC"
+      },
+      "op": ">=",
+      "right": 100
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82AAC"
+    },
+    "target": 100
+   }
+  },
+  {
+   "id": "trainers_200",
+   "title": "Undeterred",
+   "description": "Fight 200 Trainer battles.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82AAC"
+      },
+      "op": ">=",
+      "right": 200
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82AAC"
+    },
+    "target": 200
+   }
+  },
+  {
+   "id": "defeat_500",
+   "title": "Five Hundred Down",
+   "description": "Defeat 500 Pokémon.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82B04"
+      },
+      "op": ">=",
+      "right": 500
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82B04"
+    },
+    "target": 500
+   }
+  },
+  {
+   "id": "defeat_1500",
+   "title": "Unstoppable",
+   "description": "Defeat 1,500 Pokémon.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82B04"
+      },
+      "op": ">=",
+      "right": 1500
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82B04"
+    },
+    "target": 1500
+   }
+  },
+  {
+   "id": "inverse",
+   "title": "Upside Down",
+   "description": "Fight an Inverse Battle.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BAC"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "splash",
+   "title": "But Nothing Happened!",
+   "description": "Use Splash in battle.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u16",
+       "addr": "0x8C82C28"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "struggle",
+   "title": "Down to Nothing",
+   "description": "Use Struggle in battle.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u16",
+       "addr": "0x8C82C2A"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "chateau_1",
+   "title": "Titled",
+   "description": "Rise one rank at the Battle Chateau.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C82168"
+        },
+        440
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "read": "u16",
+       "addr": "0x8C8216C",
+       "mask": "0xF"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "chateau_3",
+   "title": "Nobility",
+   "description": "Rise three ranks at the Battle Chateau.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C82168"
+        },
+        440
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "read": "u16",
+       "addr": "0x8C8216C",
+       "mask": "0xF"
+      },
+      "op": ">=",
+      "right": 3
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u16",
+     "addr": "0x8C8216C",
+     "mask": "0xF"
+    },
+    "target": 3
+   }
+  },
+  {
+   "id": "chateau_5",
+   "title": "Top of the House",
+   "description": "Reach the highest Battle Chateau rank.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C82168"
+        },
+        440
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "read": "u16",
+       "addr": "0x8C8216C",
+       "mask": "0xF"
+      },
+      "op": ">=",
+      "right": 5
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u16",
+     "addr": "0x8C8216C",
+     "mask": "0xF"
+    },
+    "target": 5
+   }
+  },
+  {
+   "id": "maison_super",
+   "title": "Now It Gets Serious",
+   "description": "Unlock a Super challenge at the Battle Maison.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "any": [
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6E8",
+         "mask": "0x4"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6E8",
+         "mask": "0x8"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6E8",
+         "mask": "0x10"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6E8",
+         "mask": "0x20"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6E8",
+         "mask": "0x40"
+        },
+        "op": "!=",
+        "right": 0
+       }
+      ]
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "maison_50",
+   "title": "Fifty and Counting",
+   "description": "Beat a Battle Chatelaine at the end of a 50-win streak.",
+   "points": 50,
+   "hidden": true,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C7A718",
+       "mask": "0x8"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "steps_10000",
+   "title": "Morning Stroll",
+   "description": "Take 10,000 steps.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A94"
+      },
+      "op": ">=",
+      "right": 10000
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82A94"
+    },
+    "target": 10000
+   }
+  },
+  {
+   "id": "steps_50000",
+   "title": "Long Way Round",
+   "description": "Take 50,000 steps.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A94"
+      },
+      "op": ">=",
+      "right": 50000
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82A94"
+    },
+    "target": 50000
+   }
+  },
+  {
+   "id": "steps_150000",
+   "title": "Worn-Out Shoes",
+   "description": "Take 150,000 steps.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A94"
+      },
+      "op": ">=",
+      "right": 150000
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82A94"
+    },
+    "target": 150000
+   }
+  },
+  {
+   "id": "money_100k",
+   "title": "Pocket Money",
+   "description": "Carry ₽100,000 at once.",
+   "points": 5,
+   "condition": {
+    "left": {
+     "read": "u32",
+     "addr": "0x8C6A69C"
+    },
+    "op": ">=",
+    "right": 100000
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C6A69C"
+    },
+    "target": 100000
+   }
+  },
+  {
+   "id": "money_1m",
+   "title": "Millionaire",
+   "description": "Carry ₽1,000,000 at once.",
+   "points": 25,
+   "condition": {
+    "left": {
+     "read": "u32",
+     "addr": "0x8C6A69C"
+    },
+    "op": ">=",
+    "right": 1000000
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C6A69C"
+    },
+    "target": 1000000
+   }
+  },
+  {
+   "id": "spend_500k",
+   "title": "Retail Therapy",
+   "description": "Spend ₽500,000 in total.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82AF8"
+      },
+      "op": ">=",
+      "right": 500000
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82AF8"
+    },
+    "target": 500000
+   }
+  },
+  {
+   "id": "premier",
+   "title": "Buy Ten, Get One",
+   "description": "Receive a bonus Premier Ball.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82B18"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "clothes",
+   "title": "Fresh Fit",
+   "description": "Change your outfit.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BB4"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "hair",
+   "title": "New Look",
+   "description": "Change your hairstyle.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BB8"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "berries_1",
+   "title": "Green Thumb",
+   "description": "Harvest a Berry.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BBC"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "berries_100",
+   "title": "Master Gardener",
+   "description": "Harvest 100 Berries.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BBC"
+      },
+      "op": ">=",
+      "right": 100
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82BBC"
+    },
+    "target": 100
+   }
+  },
+  {
+   "id": "mutation",
+   "title": "Mad Botanist",
+   "description": "Grow a mutated Berry.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BC0"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "trash",
+   "title": "Dumpster Diver",
+   "description": "Inspect 20 trash cans.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BA8"
+      },
+      "op": ">=",
+      "right": 20
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "read": "u32",
+     "addr": "0x8C82BA8"
+    },
+    "target": 20
+   }
+  },
+  {
+   "id": "opower",
+   "title": "Power Up",
+   "description": "Use an O-Power.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82A90"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        160
+       ]
+      }
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C82BCC"
+      },
+      "op": ">=",
+      "right": 1
+     }
+    ]
+   },
+   "hold": 10
+  },
+  {
+   "id": "tm_25",
+   "title": "Move Tutor",
+   "description": "Own 25 different TMs and HMs.",
+   "points": 5,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C67550"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        128
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_slots": {
+        "addr": "0x8C67D14",
+        "slots": 105
+       }
+      },
+      "op": ">=",
+      "right": 25
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_slots": {
+      "addr": "0x8C67D14",
+      "slots": 105
+     }
+    },
+    "target": 25
+   }
+  },
+  {
+   "id": "tm_60",
+   "title": "Walking Library",
+   "description": "Own 60 different TMs and HMs.",
+   "points": 25,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C67550"
+      },
+      "op": "==",
+      "right": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C6A68C"
+        },
+        128
+       ]
+      }
+     },
+     {
+      "left": {
+       "count_slots": {
+        "addr": "0x8C67D14",
+        "slots": 105
+       }
+      },
+      "op": ">=",
+      "right": 60
+     }
+    ]
+   },
+   "hold": 10,
+   "progress": {
+    "value": {
+     "count_slots": {
+      "addr": "0x8C67D14",
+      "slots": 105
+     }
+    },
+    "target": 60
+   }
+  },
+  {
+   "id": "restaurant",
+   "title": "Compliments to the Chef",
+   "description": "Get a perfect clear in a restaurant battle.",
+   "points": 10,
+   "condition": {
+    "all": [
+     {
+      "left": {
+       "sum": [
+        {
+         "read": "u32",
+         "addr": "0x8C7A3C4"
+        },
+        5388
+       ]
+      },
+      "op": "==",
+      "right": {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      }
+     },
+     {
+      "any": [
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6F4",
+         "mask": "0x80"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6F5",
+         "mask": "0x1"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6F5",
+         "mask": "0x2"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6F5",
+         "mask": "0x4"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6F5",
+         "mask": "0x8"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6F5",
+         "mask": "0x10"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6F5",
+         "mask": "0x20"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6F5",
+         "mask": "0x40"
+        },
+        "op": "!=",
+        "right": 0
+       },
+       {
+        "left": {
+         "read": "u8",
+         "addr": "0x8C7A6F5",
+         "mask": "0x80"
+        },
+        "op": "!=",
+        "right": 0
+       }
+      ]
+     }
+    ]
+   },
+   "hold": 10
+  }
+ ]
+}
