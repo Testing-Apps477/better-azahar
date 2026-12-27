@@ -301,7 +301,7 @@ void AchievementEngine::UpdatePatches(const MemoryReader& read, const CodeWriter
         // Patches are made for the version of the game that the addresses are for
         u32_le current{};
         PatchStatus status = PatchStatus::Incompatible;
-        if (addr_shift == 0 &&
+        if (addr_shift == 0u &&
             read(patch.address, {reinterpret_cast<u8*>(&current), sizeof(current)}) &&
             (current == patch.original || current == patch.value)) {
             status = enabled ? PatchStatus::On : PatchStatus::Off;
