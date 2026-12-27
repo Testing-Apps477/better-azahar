@@ -11,6 +11,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     aboutdialog.cpp
     aboutdialog.h
     aboutdialog.ui
+    achievement_celebration.cpp
+    achievement_celebration.h
     achievement_list.cpp
     achievement_list.h
     achievement_popup.cpp

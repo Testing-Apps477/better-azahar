@@ -11,11 +11,14 @@
 #include "common/common_paths.h"
 #include "common/file_util.h"
 #include "common/logging/log.h"
+#include "common/swap.h"
 #include "core/achievements/achievements.h"
 #include "core/core.h"
 #include "core/core_timing.h"
 #include "core/hle/kernel/kernel.h"
 #include "core/hle/kernel/process.h"
+#include "core/hle/service/hid/hid.h"
+#include "core/hle/service/sm/sm.h"
 #include "core/memory.h"
 
 namespace Achievements {
@@ -25,12 +28,25 @@ namespace {
 constexpr s64 CheckIntervalTicks = BASE_CLOCK_RATE_ARM11 / 10;
 constexpr u32 ProgressVersion = 1;
 
-std::map<std::string, s64> ParseProgress(const std::string& text) {
+struct SavedProgress {
+    std::map<std::string, s64> unlocked;
+    std::optional<s64> completion_time;
+    std::set<std::string> disabled_patches;
+};
+
+SavedProgress ParseProgress(const std::string& text) {
     const auto json = nlohmann::json::parse(text);
     if (json.at("version").get<u32>() != ProgressVersion) {
         throw std::runtime_error("unsupported version");
     }
-    return json.at("unlocked").get<std::map<std::string, s64>>();
+    SavedProgress progress{.unlocked = json.at("unlocked").get<std::map<std::string, s64>>()};
+    if (const auto it = json.find("completed"); it != json.end()) {
+        progress.completion_time = it->get<s64>();
+    }
+    if (const auto it = json.find("disabled_patches"); it != json.end()) {
+        progress.disabled_patches = it->get<std::set<std::string>>();
+    }
+    return progress;
 }
 
 bool ReadProcessMemory(Memory::MemorySystem& memory, const Kernel::Process& process, VAddr address,
@@ -63,12 +79,19 @@ void AchievementEngine::SetUnlockCallback(UnlockCallback callback) {
     unlock_callback = std::move(callback);
 }
 
+void AchievementEngine::SetCompletionCallback(CompletionCallback callback) {
+    completion_callback = std::move(callback);
+}
+
 void AchievementEngine::Load(u64 title_id) {
     std::scoped_lock lock{mutex};
     set.reset();
     load_error.clear();
     states.clear();
     unlocked.clear();
+    completion_time.reset();
+    disabled_patches.clear();
+    patch_statuses.clear();
     addr_shift.reset();
 
     const std::string directory = FileUtil::GetUserPath(FileUtil::UserPath::AchievementsDir);
@@ -98,7 +121,11 @@ void AchievementEngine::Load(u64 title_id) {
         return;
     }
     states.resize(set->achievements.size());
+    patch_statuses.resize(set->patches.size());
     LoadProgress();
+    if (!IsSetUnlocked()) {
+        completion_time.reset();
+    }
     LOG_INFO(Core, "Loaded {} achievements for {}", set->achievements.size(), set->game);
 }
 
@@ -124,16 +151,26 @@ void AchievementEngine::RunCallback(s64 cycles_late) {
             return;
         }
     }
+    if (const auto hid =
+            system.ServiceManager().GetService<Service::HID::Module::Interface>("hid:USER")) {
+        pressed_buttons = hid->GetModule()->GetState().hex;
+    }
     if (const auto process = system.Kernel().GetProcessById(process_id)) {
-        Check([this, &process](VAddr address, std::span<u8> output) {
+        const auto read = [&](VAddr address, std::span<u8> output) {
             return ReadProcessMemory(system.Memory(), *process, address, output);
-        });
+        };
+        const auto write_code = [&](VAddr address, u32 value) {
+            system.Memory().Write32(*process, address, value);
+            system.InvalidateCacheRange(address, sizeof(value));
+        };
+        Check(read, write_code);
     }
     system.CoreTiming().ScheduleEvent(CheckIntervalTicks - cycles_late, event);
 }
 
-void AchievementEngine::Check(const MemoryReader& read) {
+void AchievementEngine::Check(const MemoryReader& read, const CodeWriter& write_code) {
     std::vector<AchievementInfo> new_unlocks;
+    std::optional<SetCompletion> completion;
     {
         std::scoped_lock lock{mutex};
         if (!set) {
@@ -154,6 +191,8 @@ void AchievementEngine::Check(const MemoryReader& read) {
         if (!shift) {
             return;
         }
+
+        UpdatePatches(read, write_code);
 
         const EvalContext context{.read = read, .addr_shift = *shift};
         const s64 now = std::chrono::duration_cast<std::chrono::seconds>(
@@ -179,7 +218,13 @@ void AchievementEngine::Check(const MemoryReader& read) {
                 LOG_INFO(Core, "Unlocked achievement {}", achievement.id);
             }
         }
-        if (!new_unlocks.empty()) {
+        // Also true without a new unlock, if the last locked achievements were removed from the set
+        if (!completion_time && IsSetUnlocked()) {
+            completion_time = now;
+            completion = MakeCompletion();
+            LOG_INFO(Core, "Completed the achievement set");
+        }
+        if (!new_unlocks.empty() || completion) {
             SaveProgress();
         }
     }
@@ -189,6 +234,9 @@ void AchievementEngine::Check(const MemoryReader& read) {
         for (const auto& info : new_unlocks) {
             unlock_callback(info);
         }
+    }
+    if (completion && completion_callback) {
+        completion_callback(*completion);
     }
 }
 
@@ -216,6 +264,7 @@ std::optional<u32> AchievementEngine::FindAddressShift(const MemoryReader& read)
 void AchievementEngine::ResetTransientState() {
     addr_shift.reset();
     std::ranges::fill(states, State{});
+    std::ranges::fill(patch_statuses, PatchStatus::Waiting);
     if (set) {
         for (const auto& achievement : set->achievements) {
             for (const auto& value : achievement.previous_values) {
@@ -244,13 +293,76 @@ AchievementInfo AchievementEngine::MakeInfo(std::size_t index) const {
     return info;
 }
 
+void AchievementEngine::UpdatePatches(const MemoryReader& read, const CodeWriter& write_code) {
+    for (std::size_t i = 0; i < set->patches.size(); ++i) {
+        const auto& patch = set->patches[i];
+        const bool enabled = !disabled_patches.contains(patch.id);
+
+        // Patches are made for the version of the game that the addresses are for
+        u32_le current{};
+        PatchStatus status = PatchStatus::Incompatible;
+        if (addr_shift == 0 &&
+            read(patch.address, {reinterpret_cast<u8*>(&current), sizeof(current)}) &&
+            (current == patch.original || current == patch.value)) {
+            status = enabled ? PatchStatus::On : PatchStatus::Off;
+            const u32 wanted = enabled ? patch.value : patch.original;
+            if (current != wanted) {
+                write_code(patch.address, wanted);
+            }
+        }
+        if (status != patch_statuses[i]) {
+            LOG_INFO(Core, "Patch {} is {}", patch.id,
+                     status == PatchStatus::On    ? "on"
+                     : status == PatchStatus::Off ? "off"
+                                                  : "not compatible with this game");
+            patch_statuses[i] = status;
+        }
+    }
+}
+
+void AchievementEngine::SetPatchEnabled(const std::string& id, bool enabled) {
+    std::scoped_lock lock{mutex};
+    if (enabled) {
+        disabled_patches.erase(id);
+    } else {
+        disabled_patches.insert(id);
+    }
+    SaveProgress();
+}
+
+bool AchievementEngine::IsSetUnlocked() const {
+    return std::ranges::all_of(set->achievements, [this](const Achievement& achievement) {
+        return unlocked.contains(achievement.id);
+    });
+}
+
+SetCompletion AchievementEngine::MakeCompletion() const {
+    SetCompletion completion{
+        .game = set->game,
+        .achievement_count = static_cast<u32>(set->achievements.size()),
+    };
+    for (const auto& achievement : set->achievements) {
+        completion.points += achievement.points;
+    }
+    return completion;
+}
+
 Overview AchievementEngine::GetOverview() const {
     std::scoped_lock lock{mutex};
-    Overview overview{.error = load_error};
+    Overview overview{.error = load_error, .completion_time = completion_time};
     if (set) {
         overview.game = set->game;
         for (std::size_t i = 0; i < set->achievements.size(); ++i) {
             overview.achievements.push_back(MakeInfo(i));
+        }
+        for (std::size_t i = 0; i < set->patches.size(); ++i) {
+            const auto& patch = set->patches[i];
+            overview.patches.push_back({
+                .id = patch.id,
+                .name = patch.name,
+                .enabled = !disabled_patches.contains(patch.id),
+                .status = patch_statuses[i],
+            });
         }
     }
     return overview;
@@ -263,7 +375,10 @@ void AchievementEngine::LoadProgress() {
     std::string text;
     FileUtil::ReadFileToString(false, progress_path, text);
     try {
-        unlocked = ParseProgress(text);
+        auto progress = ParseProgress(text);
+        unlocked = std::move(progress.unlocked);
+        completion_time = progress.completion_time;
+        disabled_patches = std::move(progress.disabled_patches);
     } catch (const std::exception& error) {
         // Keep the file, as the next unlock would overwrite it
         const std::string backup_path = progress_path + ".bak";
@@ -274,7 +389,13 @@ void AchievementEngine::LoadProgress() {
 }
 
 void AchievementEngine::SaveProgress() const {
-    const nlohmann::json json{{"version", ProgressVersion}, {"unlocked", unlocked}};
+    nlohmann::json json{{"version", ProgressVersion}, {"unlocked", unlocked}};
+    if (completion_time) {
+        json["completed"] = *completion_time;
+    }
+    if (!disabled_patches.empty()) {
+        json["disabled_patches"] = disabled_patches;
+    }
     const std::string text = json.dump(4);
 
     // Written to a second file first, so that a crash can not damage the existing progress

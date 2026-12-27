@@ -1826,48 +1826,6 @@
    }
   },
   {
-   "id": "hatch_50",
-   "title": "Egg Marathon",
-   "description": "Hatch 50 Eggs.",
-   "points": 25,
-   "condition": {
-    "all": [
-     {
-      "left": {
-       "read": "u32",
-       "addr": "0x8C82A90"
-      },
-      "op": "==",
-      "right": {
-       "sum": [
-        {
-         "read": "u32",
-         "addr": "0x8C6A68C"
-        },
-        160
-       ]
-      }
-     },
-     {
-      "left": {
-       "read": "u32",
-       "addr": "0x8C82AB8"
-      },
-      "op": ">=",
-      "right": 50
-     }
-    ]
-   },
-   "hold": 10,
-   "progress": {
-    "value": {
-     "read": "u32",
-     "addr": "0x8C82AB8"
-    },
-    "target": 50
-   }
-  },
-  {
    "id": "super_training_1",
    "title": "Warm-Up",
    "description": "Clear a Super Training regimen.",
@@ -2891,9 +2849,9 @@
    "hold": 10
   },
   {
-   "id": "berries_100",
+   "id": "berries_50",
    "title": "Master Gardener",
-   "description": "Harvest 100 Berries.",
+   "description": "Harvest 50 Berries.",
    "points": 10,
    "condition": {
     "all": [
@@ -2919,7 +2877,7 @@
        "addr": "0x8C82BBC"
       },
       "op": ">=",
-      "right": 100
+      "right": 50
      }
     ]
    },
@@ -2929,7 +2887,7 @@
      "read": "u32",
      "addr": "0x8C82BBC"
     },
-    "target": 100
+    "target": 50
    }
   },
   {
@@ -3247,6 +3205,15 @@
     ]
    },
    "hold": 10
+  }
+ ],
+ "patches": [
+  {
+   "id": "shiny_odds",
+   "name": "Shiny Pokémon are more common (about 1 in 512)",
+   "addr": "0x0014F46C",
+   "original": "0xE1500005",
+   "value": "0xE15001A5"
   }
  ]
 }

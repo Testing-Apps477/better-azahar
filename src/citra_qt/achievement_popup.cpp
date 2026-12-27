@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include <utility>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -33,9 +34,11 @@ QLabel* CreateLabel(QWidget* parent, const QString& style) {
 
 // The emulated screens are drawn to native windows, which regular child widgets can not reliably
 // cover. A separate window works with all renderers. It never takes the focus or input.
-AchievementPopup::AchievementPopup(QWidget* parent)
+AchievementPopup::AchievementPopup(QWidget* parent,
+                                   AchievementCelebration::ButtonState button_state)
     : QWidget(parent, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus |
-                          Qt::WindowTransparentForInput) {
+                          Qt::WindowTransparentForInput),
+      celebration{new AchievementCelebration(parent, std::move(button_state))} {
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
 
@@ -75,7 +78,22 @@ void AchievementPopup::ShowUnlock(QWidget* target_, const QString& title,
     }
 }
 
+void AchievementPopup::ShowSetCompleted(QWidget* target_,
+                                        const AchievementCelebration::Info& info) {
+    target = target_;
+    completed_set = info;
+    if (!timer.isActive()) {
+        ShowNext();
+    }
+}
+
 void AchievementPopup::Clear() {
+    completed_set.reset();
+    celebration->Stop();
+    HidePopup();
+}
+
+void AchievementPopup::HidePopup() {
     timer.stop();
     queue.clear();
     FollowWindow(nullptr);
@@ -84,7 +102,10 @@ void AchievementPopup::Clear() {
 
 void AchievementPopup::ShowNext() {
     if (queue.isEmpty() || !target) {
-        Clear();
+        HidePopup();
+        if (completed_set && target) {
+            celebration->Start(target, *std::exchange(completed_set, std::nullopt));
+        }
         return;
     }
 

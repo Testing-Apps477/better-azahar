@@ -3,13 +3,16 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include <QCheckBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QListWidget>
 #include <QLocale>
+#include <QMenu>
 #include <QPainter>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QStyledItemDelegate>
 #include <QVBoxLayout>
 #include "citra_qt/achievement_list.h"
@@ -91,7 +94,7 @@ private:
 
 } // namespace
 
-AchievementListDialog::AchievementListDialog(const Achievements::AchievementEngine& engine_,
+AchievementListDialog::AchievementListDialog(Achievements::AchievementEngine& engine_,
                                              QWidget* parent)
     : QDialog(parent), engine{engine_} {
     setWindowTitle(tr("Achievements"));
@@ -121,11 +124,21 @@ AchievementListDialog::AchievementListDialog(const Achievements::AchievementEngi
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
 
+    auto* preview_menu = new QMenu(this);
+    preview_menu->addAction(tr("Achievement unlocked"), this,
+                            &AchievementListDialog::PreviewUnlockRequested);
+    preview_menu->addAction(tr("Set complete"), this,
+                            &AchievementListDialog::PreviewSetCompletedRequested);
+    auto* preview_button = buttons->addButton(tr("Preview"), QDialogButtonBox::ActionRole);
+    preview_button->setMenu(preview_menu);
+
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(game_label);
     layout->addWidget(summary_label);
     layout->addWidget(progress_bar);
     layout->addWidget(list, 1);
+    patch_layout = new QVBoxLayout;
+    layout->addLayout(patch_layout);
     layout->addWidget(buttons);
 
     connect(&refresh_timer, &QTimer::timeout, this, &AchievementListDialog::Refresh);
@@ -136,6 +149,7 @@ AchievementListDialog::AchievementListDialog(const Achievements::AchievementEngi
 void AchievementListDialog::Refresh() {
     const auto overview = engine.GetOverview();
     const int count = static_cast<int>(overview.achievements.size());
+    RefreshPatches(overview);
 
     game_label->setVisible(count > 0);
     progress_bar->setVisible(count > 0);
@@ -193,6 +207,44 @@ void AchievementListDialog::Refresh() {
                                .arg(count)
                                .arg(unlocked_points)
                                .arg(total_points));
+    if (overview.completion_time) {
+        const auto date = QDateTime::fromSecsSinceEpoch(*overview.completion_time).date();
+        summary_label->setText(
+            tr("Set complete! You unlocked all %1 achievements and earned %2 points on %3.")
+                .arg(count)
+                .arg(total_points)
+                .arg(QLocale().toString(date, QLocale::ShortFormat)));
+    }
     progress_bar->setRange(0, count);
     progress_bar->setValue(unlocked_count);
+}
+
+void AchievementListDialog::RefreshPatches(const Achievements::Overview& overview) {
+    // The set is replaced if another game is started while the dialog is open
+    if (patch_boxes.size() != overview.patches.size()) {
+        for (auto* box : patch_boxes) {
+            delete box;
+        }
+        patch_boxes.clear();
+        for (std::size_t i = 0; i < overview.patches.size(); ++i) {
+            auto* box = new QCheckBox(this);
+            connect(box, &QCheckBox::clicked, this, [this, box](bool checked) {
+                engine.SetPatchEnabled(box->property("patch_id").toString().toStdString(), checked);
+            });
+            patch_layout->addWidget(box);
+            patch_boxes.push_back(box);
+        }
+    }
+
+    for (std::size_t i = 0; i < patch_boxes.size(); ++i) {
+        const auto& patch = overview.patches[i];
+        const bool compatible = patch.status != Achievements::PatchStatus::Incompatible;
+        const QString name = QString::fromStdString(patch.name);
+        auto* box = patch_boxes[i];
+        box->setProperty("patch_id", QString::fromStdString(patch.id));
+        box->setText(compatible ? name
+                                : tr("%1 (does not work with this version of the game)").arg(name));
+        box->setEnabled(compatible);
+        box->setChecked(patch.enabled && compatible);
+    }
 }

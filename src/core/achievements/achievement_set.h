@@ -88,12 +88,23 @@ struct Variant {
     u32 addr_shift = 0;
 };
 
+/// An optional change to an instruction of the game, for achievements that need too much luck.
+struct Patch {
+    std::string id;
+    std::string name;
+    VAddr address = 0;
+    /// The patch is only applied if this is what is in memory.
+    u32 original = 0;
+    u32 value = 0;
+};
+
 /// The achievements of one game. The file format is documented in dist/achievements/README.md.
 struct AchievementSet {
     std::string game;
     std::vector<u64> title_ids;
     std::shared_ptr<const Condition> guard;
     std::vector<Variant> variants;
+    std::vector<Patch> patches;
     std::vector<Achievement> achievements;
 
     /// Parses the JSON text. Throws std::runtime_error with a readable message if it is not valid.

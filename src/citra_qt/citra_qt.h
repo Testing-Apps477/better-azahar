@@ -16,6 +16,7 @@
 #include <QFutureWatcher>
 #endif
 #include <QMainWindow>
+#include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
 #include <QString>
@@ -186,6 +187,7 @@ signals:
     void CIAInstallFinished();
     void InfoLEDColorChanged();
     void AchievementUnlocked(QString title, QString description, int points);
+    void AchievementSetCompleted(QString game, int count, int points);
     // Signal that tells widgets to update icons to use the current theme
     void UpdateThemedIcons();
     void InstalledTitlesChanged();
@@ -288,6 +290,7 @@ private slots:
     void OnGameListOpenPerGameProperties(const QString& file);
     void OnConfigurePerGame();
     void OnShowAchievements();
+    void OnAchievementSetCompleted(const QString& game, int count, int points);
     void OnMenuLoadFile();
     void OnMenuSetUpSystemFiles();
     void OnMenuInstallCIA();
@@ -429,6 +432,8 @@ private:
     std::unique_ptr<EmuThread> emu_thread;
     // The title of the game currently running
     QString game_title;
+    // The icon of the game currently running
+    QPixmap game_icon;
     // The path to the game currently running
     QString game_path;
     // The title id of the game currently running

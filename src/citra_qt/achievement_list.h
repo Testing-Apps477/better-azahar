@@ -4,31 +4,42 @@
 
 #pragma once
 
+#include <vector>
 #include <QDialog>
 #include <QTimer>
 
+class QCheckBox;
 class QLabel;
 class QListWidget;
 class QProgressBar;
+class QVBoxLayout;
 
 namespace Achievements {
 class AchievementEngine;
-}
+struct Overview;
+} // namespace Achievements
 
 /// Lists the locked and unlocked achievements of the running game.
 class AchievementListDialog : public QDialog {
     Q_OBJECT
 
 public:
-    explicit AchievementListDialog(const Achievements::AchievementEngine& engine, QWidget* parent);
+    explicit AchievementListDialog(Achievements::AchievementEngine& engine, QWidget* parent);
+
+signals:
+    void PreviewUnlockRequested();
+    void PreviewSetCompletedRequested();
 
 private:
     void Refresh();
+    void RefreshPatches(const Achievements::Overview& overview);
 
-    const Achievements::AchievementEngine& engine;
+    Achievements::AchievementEngine& engine;
     QLabel* game_label;
     QLabel* summary_label;
     QProgressBar* progress_bar;
     QListWidget* list;
+    QVBoxLayout* patch_layout;
+    std::vector<QCheckBox*> patch_boxes;
     QTimer refresh_timer;
 };

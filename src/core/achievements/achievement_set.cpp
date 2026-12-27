@@ -564,7 +564,8 @@ AchievementSet ParseSet(const Json& json) {
     if (ParseNumber(Require(json, "format_version")) != FormatVersion) {
         Fail("this version of the file format is not supported");
     }
-    CheckKeys(json, {"format_version", "game", "title_ids", "guard", "variants", "achievements"});
+    CheckKeys(json, {"format_version", "game", "title_ids", "guard", "variants", "patches",
+                     "achievements"});
 
     AchievementSet set;
     set.game = ParseString(Require(json, "game"), "game");
@@ -592,6 +593,30 @@ AchievementSet ParseSet(const Json& json) {
                 .name = ParseString(Require(variant, "name"), "name"),
                 .addr_shift = ParseU32(Require(variant, "addr_shift"), "addr_shift"),
             });
+        }
+    }
+
+    if (const auto it = json.find("patches"); it != json.end()) {
+        if (!set.guard) {
+            Fail("\"patches\" needs a \"guard\" to know the version of the game");
+        }
+        std::unordered_set<std::string> patch_ids;
+        for (const auto& entry : RequireArray(*it, "patches")) {
+            CheckKeys(entry, {"id", "name", "addr", "original", "value"});
+            Patch patch{
+                .id = ParseString(Require(entry, "id"), "id"),
+                .name = ParseString(Require(entry, "name"), "name"),
+                .address = ParseU32(Require(entry, "addr"), "addr"),
+                .original = ParseU32(Require(entry, "original"), "original"),
+                .value = ParseU32(Require(entry, "value"), "value"),
+            };
+            if (patch.address % sizeof(u32) != 0) {
+                Fail("the address of a patch must be a multiple of 4");
+            }
+            if (!patch_ids.insert(patch.id).second) {
+                Fail("the patch ID \"{}\" is used more than once", patch.id);
+            }
+            set.patches.push_back(std::move(patch));
         }
     }
 

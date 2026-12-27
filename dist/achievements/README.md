@@ -33,12 +33,24 @@ Unlocked achievements are saved in `achievements/progress/<title ID>.json` in th
 | --- | --- |
 | `guard` | Optional condition that has to be true before anything is checked, such as "a save is loaded". |
 | `variants` | Optional. Other game versions that have the same data at different addresses. The guard is tried without a shift first, then with the `addr_shift` of each variant. The shift is added to every address. |
+| `patches` | Optional, see below. Needs a `guard`. |
 | `id` | Unique, and must never change, as saved progress refers to it. |
 | `hidden` | Optional. If `true`, the title and description are secret until the achievement is unlocked. |
 | `hold` | Optional, 3 by default. Number of consecutive checks the condition has to be true for. There are 10 checks per second. |
 | `progress` | Optional. Shown as `value / target` in the achievement list. |
 
 A condition that is already true when a save is loaded unlocks the achievement.
+
+### Patches
+
+A patch changes one instruction of the game, for achievements that need too much luck otherwise. It
+is on by default, and can be turned off in the achievement list.
+
+```json
+{"id": "luck", "name": "More luck", "addr": "0x00100000", "original": "0xE1500005", "value": "0xE15001A5"}
+```
+
+It is only applied if the guard is true without a shift, and `original` is what is in memory.
 
 ### Conditions
 

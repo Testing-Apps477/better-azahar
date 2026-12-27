@@ -37,6 +37,11 @@ struct FakeMemory {
         return [this](VAddr address, std::span<u8> output) { return Read(address, output); };
     }
 
+    u32 Read32(u32 offset) const {
+        return bytes[offset] | bytes[offset + 1] << 8 | bytes[offset + 2] << 16 |
+               static_cast<u32>(bytes[offset + 3]) << 24;
+    }
+
     void Write32(u32 offset, u32 value) {
         for (u32 i = 0; i < 4; ++i) {
             bytes[offset + i] = static_cast<u8>(value >> (8 * i));
@@ -100,12 +105,16 @@ struct EngineFixture {
         engine->SetBuiltinProvider([json](u64) { return json; });
         engine->SetUnlockCallback(
             [this](const AchievementInfo& info) { unlocks.push_back(info.id); });
+        engine->SetCompletionCallback(
+            [this](const SetCompletion& completion) { completions.push_back(completion.points); });
         engine->Load(TitleId);
     }
 
     void Check(int count = 1) {
         for (int i = 0; i < count; ++i) {
-            engine->Check(memory.Reader());
+            engine->Check(memory.Reader(), [this](VAddr address, u32 value) {
+                memory.Write32(address - Base, value);
+            });
         }
     }
 
@@ -114,6 +123,7 @@ struct EngineFixture {
     FakeMemory memory;
     std::optional<AchievementEngine> engine;
     std::vector<std::string> unlocks;
+    std::vector<u32> completions;
 };
 
 constexpr auto FirstByteSet = R"({"left": {"read": "u8", "addr": "0x08000000"},
@@ -241,6 +251,94 @@ TEST_CASE("Achievements unlock once and are remembered", "[core][achievements]")
     CHECK(fixture.engine->GetOverview().achievements[0].unlock_time);
     fixture.Check(5);
     CHECK(fixture.unlocks.size() == 1);
+}
+
+TEST_CASE("Completing an achievement set is reported once", "[core][achievements]") {
+    const auto second_condition =
+        R"({"left": {"read": "u8", "addr": "0x08000001"}, "op": "==", "right": 1})";
+    const auto first = MakeAchievement(FirstByteSet, "", "first");
+    const auto second = MakeAchievement(second_condition, "", "second");
+    const auto both = MakeSet(first + "," + second);
+    EngineFixture fixture{both};
+
+    fixture.memory.bytes[0] = 1;
+    fixture.Check(5);
+    CHECK(fixture.unlocks.size() == 1);
+    CHECK(fixture.completions.empty());
+
+    SECTION("by unlocking the last achievement") {
+        fixture.memory.bytes[1] = 1;
+        fixture.Check(5);
+        CHECK(fixture.completions == std::vector<u32>{10});
+        CHECK(fixture.engine->GetOverview().completion_time);
+
+        fixture.Start(both);
+        fixture.Check(5);
+        CHECK(fixture.completions.size() == 1);
+        CHECK(fixture.engine->GetOverview().completion_time);
+    }
+
+    SECTION("by removing the locked achievements, until new ones are added") {
+        fixture.Start(MakeSet(first));
+        fixture.Check(5);
+        CHECK(fixture.completions == std::vector<u32>{5});
+
+        fixture.Start(both);
+        CHECK_FALSE(fixture.engine->GetOverview().completion_time);
+        fixture.memory.bytes[1] = 1;
+        fixture.Check(5);
+        CHECK(fixture.completions == std::vector<u32>{5, 10});
+    }
+}
+
+TEST_CASE("Achievement patches", "[core][achievements]") {
+    const auto json = MakeSet(
+        MakeAchievement(FirstByteSet),
+        R"("guard": {"left": {"read": "u8", "addr": "0x08000010"}, "op": "==", "right": 170},
+           "variants": [{"name": "1.1", "addr_shift": "0x20"}],
+           "patches": [{"id": "luck", "name": "More luck", "addr": "0x08000040",
+                        "original": "0xE1500005", "value": "0xE15001A5"}],)");
+    EngineFixture fixture{json};
+    const auto status = [&] { return fixture.engine->GetOverview().patches[0].status; };
+    fixture.memory.Write32(0x40, 0xE1500005);
+
+    SECTION("wait for the guard, and can be turned off and on") {
+        fixture.Check();
+        CHECK(status() == PatchStatus::Waiting);
+        CHECK(fixture.memory.Read32(0x40) == 0xE1500005);
+
+        fixture.memory.bytes[0x10] = 170;
+        fixture.Check();
+        CHECK(status() == PatchStatus::On);
+        CHECK(fixture.memory.Read32(0x40) == 0xE15001A5);
+
+        fixture.engine->SetPatchEnabled("luck", false);
+        fixture.Check();
+        CHECK(status() == PatchStatus::Off);
+        CHECK(fixture.memory.Read32(0x40) == 0xE1500005);
+
+        fixture.Start(json);
+        fixture.Check();
+        CHECK(status() == PatchStatus::Off);
+        fixture.engine->SetPatchEnabled("luck", true);
+        fixture.Check();
+        CHECK(fixture.memory.Read32(0x40) == 0xE15001A5);
+    }
+
+    SECTION("do not touch other instructions") {
+        fixture.memory.bytes[0x10] = 170;
+        fixture.memory.Write32(0x40, 0x12345678);
+        fixture.Check();
+        CHECK(status() == PatchStatus::Incompatible);
+        CHECK(fixture.memory.Read32(0x40) == 0x12345678);
+    }
+
+    SECTION("do not apply to other versions of the game") {
+        fixture.memory.bytes[0x30] = 170;
+        fixture.Check();
+        CHECK(status() == PatchStatus::Incompatible);
+        CHECK(fixture.memory.Read32(0x40) == 0xE1500005);
+    }
 }
 
 TEST_CASE("Damaged achievement progress is kept as a backup", "[core][achievements]") {

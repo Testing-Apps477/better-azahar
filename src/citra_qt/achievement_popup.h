@@ -4,11 +4,13 @@
 
 #pragma once
 
+#include <optional>
 #include <QPointer>
 #include <QQueue>
 #include <QString>
 #include <QTimer>
 #include <QWidget>
+#include "citra_qt/achievement_celebration.h"
 
 class QLabel;
 
@@ -17,12 +19,15 @@ class AchievementPopup : public QWidget {
     Q_OBJECT
 
 public:
-    explicit AchievementPopup(QWidget* parent);
+    AchievementPopup(QWidget* parent, AchievementCelebration::ButtonState button_state);
 
     /// Shows the popup at the top of the target, or queues it if another one is visible.
     void ShowUnlock(QWidget* target, const QString& title, const QString& description, int points);
 
-    /// Hides the popup and forgets the queued ones.
+    /// Starts the celebration after the unlocks that are still queued.
+    void ShowSetCompleted(QWidget* target, const AchievementCelebration::Info& info);
+
+    /// Hides everything and forgets the queued ones.
     void Clear();
 
 protected:
@@ -37,12 +42,15 @@ private:
     };
 
     void ShowNext();
+    void HidePopup();
     void Reposition();
     void FollowWindow(QWidget* window);
 
     QPointer<QWidget> target;
     QPointer<QWidget> followed_window;
     QQueue<Message> queue;
+    std::optional<AchievementCelebration::Info> completed_set;
+    AchievementCelebration* celebration;
     QTimer timer;
     QLabel* heading_label;
     QLabel* title_label;
