@@ -214,10 +214,10 @@ QString GetPackagePath(const QString& install_dir) {
     return GetUpdateDir(install_dir) + QStringLiteral("/package.zip");
 }
 
-bool Unpack(const QString& install_dir) {
+QString Unpack(const QString& install_dir) {
     const QString new_dir = GetNewDir(install_dir);
     if (!QDir(new_dir).removeRecursively() || !QDir().mkpath(new_dir)) {
-        return false;
+        return QStringLiteral("can't create the folder");
     }
 
     // Every Windows version that Qt 6 supports comes with a tar that reads zip files.
@@ -230,21 +230,31 @@ bool Unpack(const QString& install_dir) {
     // Only relative paths are passed, as tar may not support all characters of the full path.
     QProcess process;
     process.setWorkingDirectory(new_dir);
-    process.setStandardOutputFile(QProcess::nullDevice());
-    process.setStandardErrorFile(QProcess::nullDevice());
+    process.setProcessChannelMode(QProcess::MergedChannels);
     process.start(tar, {QStringLiteral("-xf"), QStringLiteral("../package.zip"),
                         QStringLiteral("--strip-components"), QStringLiteral("1")});
-    if (!process.waitForFinished(UNPACK_TIMEOUT_MS) ||
-        process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        return false;
+    if (!process.waitForFinished(UNPACK_TIMEOUT_MS)) {
+        return QStringLiteral("tar didn't run: ") + process.errorString();
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        return QStringLiteral("tar failed with %1: %2")
+            .arg(process.exitCode())
+            .arg(QString::fromLocal8Bit(process.readAll()).trimmed());
     }
     QFile::remove(GetPackagePath(install_dir));
 
     const QStringList files = ReadFileList(new_dir);
-    return files.contains(EXECUTABLE) && files.contains(FILE_LIST) &&
-           std::all_of(files.begin(), files.end(), [&](const QString& file) {
-               return QFileInfo(new_dir + QLatin1Char{'/'} + file).isFile();
-           });
+    for (const QString& required : {EXECUTABLE, FILE_LIST}) {
+        if (!files.contains(required)) {
+            return required + QStringLiteral(" is not listed");
+        }
+    }
+    for (const QString& file : files) {
+        if (!QFileInfo(new_dir + QLatin1Char{'/'} + file).isFile()) {
+            return file + QStringLiteral(" is missing");
+        }
+    }
+    return {};
 }
 
 bool Install(const QString& install_dir) {

@@ -51,8 +51,9 @@ QString GetUpdateDir(const QString& install_dir);
 /// Where Unpack expects the downloaded package.
 QString GetPackagePath(const QString& install_dir);
 
-/// Unpacks and checks the downloaded package. Doesn't change the installed files.
-bool Unpack(const QString& install_dir);
+/// Unpacks and checks the downloaded package. Doesn't change the installed files. Returns what went
+/// wrong for the log, or nothing if it worked.
+QString Unpack(const QString& install_dir);
 /// Swaps in the unpacked files. Puts everything back if any file can't be replaced.
 bool Install(const QString& install_dir);
 /// Deletes what is left of an update. Files that are still in use stay until the next time.

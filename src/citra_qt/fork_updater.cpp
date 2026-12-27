@@ -298,15 +298,15 @@ void ForkUpdater::Unpack(const ForkUpdate::Package& package) {
     // This doesn't take long, and can't be interrupted.
     progress->setCancelButton(nullptr);
 
-    auto* const watcher = new QFutureWatcher<bool>(this);
-    connect(watcher, &QFutureWatcher<bool>::finished, this, [this, watcher, package] {
+    auto* const watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher, package] {
         watcher->deleteLater();
         HideProgress();
-        if (watcher->result()) {
+        if (watcher->result().isEmpty()) {
             OnUpdateReady(package);
             return;
         }
-        LOG_ERROR(Frontend, "Could not unpack the update");
+        LOG_ERROR(Frontend, "Could not unpack the update: {}", watcher->result().toStdString());
         CleanUpAndUnlock();
         ShowUpdateFailed(tr("The update couldn't be unpacked. Check that there is enough free "
                             "disk space."));

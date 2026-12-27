@@ -161,7 +161,7 @@ TEST_CASE("ForkUpdate refuses a broken package", "[fork_update]") {
 #endif
     const Fixture fixture;
     Write(ForkUpdate::GetPackagePath(fixture.dir), "not a zip");
-    CHECK_FALSE(ForkUpdate::Unpack(fixture.dir));
+    CHECK_FALSE(ForkUpdate::Unpack(fixture.dir).isEmpty());
     fixture.CheckUnchanged();
 }
 
@@ -198,7 +198,7 @@ TEST_CASE("ForkUpdate updates a real install", "[.fork_update_real]") {
 
     REQUIRE(QDir().mkpath(ForkUpdate::GetUpdateDir(dir)));
     REQUIRE(QFile::copy(package, ForkUpdate::GetPackagePath(dir)));
-    REQUIRE(ForkUpdate::Unpack(dir));
+    REQUIRE(ForkUpdate::Unpack(dir).toStdString() == "");
     REQUIRE(ForkUpdate::Install(dir));
 
     CHECK(Read(executable) == expected);
