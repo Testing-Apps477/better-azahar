@@ -119,20 +119,6 @@ jobs:
             & "$tests/tests.exe" $tag
             if ($LASTEXITCODE -ne 0) { throw "$tag failed with $LASTEXITCODE" }
           }
-      - name: Debug unpacking
-        if: failure()
-        shell: pwsh
-        run: |
-          tar.exe --version
-          & "$env:SystemRoot/System32/tar.exe" --version
-          $zip = (Get-Item download/package/*.zip).FullName
-          foreach ($name in "plain", "accént") {
-            mkdir "$name/new" | Out-Null; Copy-Item $zip "$name/package.zip"; Push-Location "$name/new"
-            & "$env:SystemRoot/System32/tar.exe" -xf ../package.zip --strip-components 1 2>&1 | Select-Object -First 20
-            "$name exit $LASTEXITCODE, files: $((Get-ChildItem -Recurse -File).Count) of $((Get-Content installed-files.txt).Count)"
-            foreach ($f in Get-Content installed-files.txt) { if (!(Test-Path -LiteralPath $f)) { "missing $f" } }
-            Pop-Location
-          }
 
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'

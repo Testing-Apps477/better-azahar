@@ -5,9 +5,11 @@
 #include <initializer_list>
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QLockFile>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QProcess>
@@ -178,7 +180,7 @@ TEST_CASE("ForkUpdate updates a real install", "[.fork_update_real]") {
         process.start(executable, QStringList{});
         REQUIRE(process.waitForStarted());
         // Still running after this means that it found all of its files.
-        REQUIRE_FALSE(process.waitForFinished(10000));
+        REQUIRE_FALSE(process.waitForFinished(5000));
     };
     const auto stop = [](QProcess& process) {
         process.kill();
@@ -197,6 +199,11 @@ TEST_CASE("ForkUpdate updates a real install", "[.fork_update_real]") {
     start(old_process);
 
     REQUIRE(QDir().mkpath(ForkUpdate::GetUpdateDir(dir)));
+    QLockFile lock(ForkUpdate::GetLockPath(dir));
+    REQUIRE(lock.tryLock());
+    // The running copy cleans up 10 seconds after it started, but has to leave a locked folder
+    // alone.
+    REQUIRE_FALSE(old_process.waitForFinished(7000));
     REQUIRE(QFile::copy(package, ForkUpdate::GetPackagePath(dir)));
     REQUIRE(ForkUpdate::Unpack(dir).toStdString() == "");
     REQUIRE(ForkUpdate::Install(dir));
@@ -207,10 +214,15 @@ TEST_CASE("ForkUpdate updates a real install", "[.fork_update_real]") {
     CHECK(Read(dir + QStringLiteral("/user/marker.txt")) == "mine");
 
     // The new version has to start while the old one is still there, then delete its files.
+    lock.unlock();
     QProcess new_process;
     start(new_process);
     stop(old_process);
-    ForkUpdate::CleanUp(dir);
+    QElapsedTimer timer;
+    timer.start();
+    while (QFileInfo::exists(ForkUpdate::GetUpdateDir(dir)) && timer.elapsed() < 30000) {
+        REQUIRE_FALSE(new_process.waitForFinished(500));
+    }
     CHECK_FALSE(QFileInfo::exists(ForkUpdate::GetUpdateDir(dir)));
     stop(new_process);
 }

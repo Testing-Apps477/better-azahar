@@ -43,11 +43,10 @@ QString GetReleasesPage() {
 }
 
 QLockFile::LockError LockUpdateDir() {
-    const QString dir = ForkUpdate::GetUpdateDir(GetInstallDir());
-    if (!QDir().mkpath(dir)) {
+    if (!QDir().mkpath(ForkUpdate::GetUpdateDir(GetInstallDir()))) {
         return QLockFile::PermissionError;
     }
-    auto lock = std::make_unique<QLockFile>(dir + QStringLiteral("/lock"));
+    auto lock = std::make_unique<QLockFile>(ForkUpdate::GetLockPath(GetInstallDir()));
     lock->setStaleLockTime(0);
     if (!lock->tryLock()) {
         return lock->error();

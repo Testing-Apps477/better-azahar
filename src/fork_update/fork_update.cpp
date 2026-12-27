@@ -210,6 +210,10 @@ QString GetUpdateDir(const QString& install_dir) {
     return install_dir + QLatin1Char{'/'} + UPDATE_DIR;
 }
 
+QString GetLockPath(const QString& install_dir) {
+    return GetUpdateDir(install_dir) + QStringLiteral("/lock");
+}
+
 QString GetPackagePath(const QString& install_dir) {
     return GetUpdateDir(install_dir) + QStringLiteral("/package.zip");
 }

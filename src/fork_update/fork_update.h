@@ -48,6 +48,9 @@ bool IsNewerVersion(const QString& version, const QString& than);
 
 /// The folder that updates are downloaded and unpacked to.
 QString GetUpdateDir(const QString& install_dir);
+/// Must be locked with a QLockFile while the update folder is used. Other running copies clean up
+/// the folder otherwise.
+QString GetLockPath(const QString& install_dir);
 /// Where Unpack expects the downloaded package.
 QString GetPackagePath(const QString& install_dir);
 
