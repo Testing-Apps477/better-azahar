@@ -58,6 +58,86 @@
    }
   ]
  },
+ "save_loaded": {
+  "all": [
+   {
+    "left": {
+     "read": "u32",
+     "addr": "0x8C6A68C"
+    },
+    "op": "!=",
+    "right": 0
+   },
+   {
+    "left": {
+     "read": "u32",
+     "addr": "0x8C79C24"
+    },
+    "op": "==",
+    "right": {
+     "sum": [
+      {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      },
+      384
+     ]
+    }
+   },
+   {
+    "all": [
+     {
+      "left": {
+       "read": "u8",
+       "addr": "0x8C79C30"
+      },
+      "op": "==",
+      "right": 25
+     },
+     {
+      "left": {
+       "read": "u32",
+       "addr": "0x8C79C2C"
+      },
+      "op": "!=",
+      "right": 0
+     }
+    ]
+   },
+   {
+    "left": {
+     "read": "u32",
+     "addr": "0x8C82A90"
+    },
+    "op": "==",
+    "right": {
+     "sum": [
+      {
+       "read": "u32",
+       "addr": "0x8C6A68C"
+      },
+      160
+     ]
+    }
+   },
+   {
+    "left": {
+     "read": "u16",
+     "addr": "0x8C79C74"
+    },
+    "op": "!=",
+    "right": 0
+   },
+   {
+    "left": {
+     "read": "u32",
+     "addr": "0x8C82A94"
+    },
+    "op": "!=",
+    "right": 0
+   }
+  ]
+ },
  "achievements": [
   {
    "id": "starter",

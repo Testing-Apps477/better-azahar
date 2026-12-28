@@ -61,6 +61,8 @@ enum class GameListText : s32 {
     ListEnd,       ///< Keep this at the end of the enum.
 };
 
+enum class AchievementPopupSize : int { Small, Normal, Large, ExtraLarge };
+
 class UpdateCheckChannels {
 public:
     static constexpr int STABLE = 0;
@@ -107,6 +109,23 @@ struct Values {
     // Discord RPC
     Settings::Setting<bool> enable_discord_presence{true, Settings::Keys::enable_discord_presence};
 #endif
+
+    // Achievements
+    Settings::Setting<int> achievement_popup_size{static_cast<int>(AchievementPopupSize::Normal),
+                                                  Settings::Keys::achievement_popup_size};
+    Settings::Setting<int> achievement_popup_opacity{100,
+                                                     Settings::Keys::achievement_popup_opacity};
+    Settings::Setting<bool> achievement_unlock_sound{true,
+                                                     Settings::Keys::achievement_unlock_sound};
+    Settings::Setting<std::string> achievement_unlock_sound_path{
+        "", Settings::Keys::achievement_unlock_sound_path};
+    Settings::Setting<int> achievement_unlock_sound_volume{
+        75, Settings::Keys::achievement_unlock_sound_volume};
+    Settings::Setting<bool> achievement_set_sound{true, Settings::Keys::achievement_set_sound};
+    Settings::Setting<std::string> achievement_set_sound_path{
+        "", Settings::Keys::achievement_set_sound_path};
+    Settings::Setting<int> achievement_set_sound_volume{
+        100, Settings::Keys::achievement_set_sound_volume};
 
     // Game List
     Settings::Setting<GameListIconSize> game_list_icon_size{GameListIconSize::LargeIcon,

@@ -50,6 +50,7 @@
 #include "citra_qt/citra_qt.h"
 #include "citra_qt/compatibility_list.h"
 #include "citra_qt/configuration/config.h"
+#include "citra_qt/configuration/configure_achievement_popups.h"
 #include "citra_qt/configuration/configure_dialog.h"
 #include "citra_qt/configuration/configure_per_game.h"
 #include "citra_qt/debugger/console.h"
@@ -89,6 +90,7 @@
 #ifdef ENABLE_QT_UPDATE_CHECKER
 #include "citra_qt/update_checker.h"
 #endif
+#include "citra_qt/util/achievement_icon.h"
 #include "citra_qt/util/clickable_label.h"
 #include "citra_qt/util/graphics_device_info.h"
 #include "citra_qt/util/util.h"
@@ -437,9 +439,9 @@ GMainWindow::GMainWindow(Core::System& system_)
         return file.readAll().toStdString();
     });
     system.AchievementEngine().SetUnlockCallback([this](const Achievements::AchievementInfo& info) {
-        emit AchievementUnlocked(QString::fromStdString(info.title),
-                                 QString::fromStdString(info.description),
-                                 static_cast<int>(info.points));
+        emit AchievementUnlocked(
+            QString::fromStdString(info.id), QString::fromStdString(info.title),
+            QString::fromStdString(info.description), static_cast<int>(info.points));
     });
     system.AchievementEngine().SetCompletionCallback(
         [this](const Achievements::SetCompletion& completion) {
@@ -731,14 +733,22 @@ void GMainWindow::InitializeWidgets() {
 
     achievement_popup = new AchievementPopup(
         this, [this] { return system.AchievementEngine().GetPressedButtons(); });
-    connect(this, &GMainWindow::AchievementUnlocked, this,
-            [this](const QString& title, const QString& description, int points) {
+    connect(
+        this, &GMainWindow::AchievementUnlocked, this,
+        [this](const QString& id, const QString& title, const QString& description, int points) {
+            if (emulation_running) {
+                const auto icon =
+                    LoadAchievementPixmap(system.AchievementEngine().GetOverview().title_id, id);
+                achievement_popup->ShowUnlock(render_window, title, description, points,
+                                              icon.isNull() ? game_icon : icon);
+            }
+        });
+    connect(this, &GMainWindow::AchievementSetCompleted, this,
+            [this](const QString& game, int count, int points) {
                 if (emulation_running) {
-                    achievement_popup->ShowUnlock(render_window, title, description, points);
+                    OnAchievementSetCompleted(game, count, points);
                 }
             });
-    connect(this, &GMainWindow::AchievementSetCompleted, this,
-            &GMainWindow::OnAchievementSetCompleted);
 
     statusBar()->setVisible(true);
 
@@ -4629,42 +4639,66 @@ void GMainWindow::OnConfigurePerGame() {
 
 void GMainWindow::OnShowAchievements() {
     if (!achievement_list) {
-        achievement_list = new AchievementListDialog(system.AchievementEngine(), this);
-        achievement_list->setAttribute(Qt::WA_DeleteOnClose);
-        connect(achievement_list, &AchievementListDialog::PreviewUnlockRequested, this, [this] {
-            if (emulation_running) {
-                achievement_popup->ShowUnlock(render_window, tr("Preview"),
-                                              tr("This is what an unlock looks like."), 10);
+        const auto get_icon = [this](quint64 title_id, const Achievements::AchievementInfo& info) {
+            const bool unlocked = info.unlock_time.has_value();
+            const bool secret = info.hidden && !unlocked;
+            QPixmap icon = LoadAchievementPixmap(
+                title_id, secret ? QStringLiteral("_hidden") : QString::fromStdString(info.id));
+            if (icon.isNull()) {
+                icon = game_icon;
             }
-        });
-        connect(
-            achievement_list, &AchievementListDialog::PreviewSetCompletedRequested, this, [this] {
-                const auto overview = system.AchievementEngine().GetOverview();
-                int points = 0;
-                for (const auto& achievement : overview.achievements) {
-                    points += static_cast<int>(achievement.points);
-                }
-                OnAchievementSetCompleted(QString::fromStdString(overview.game),
-                                          static_cast<int>(overview.achievements.size()), points);
-            });
+            if (icon.isNull()) {
+                return CreateTrophyPixmap(64, devicePixelRatioF(), unlocked);
+            }
+            return unlocked || secret ? icon : ToLockedPixmap(icon);
+        };
+        achievement_list = new AchievementListDialog(system.AchievementEngine(), get_icon, this);
+        achievement_list->setAttribute(Qt::WA_DeleteOnClose);
+        connect(achievement_list, &AchievementListDialog::PopupSettingsRequested, this,
+                &GMainWindow::OnConfigureAchievementPopups);
     }
     achievement_list->show();
     achievement_list->raise();
     achievement_list->activateWindow();
 }
 
+void GMainWindow::OnConfigureAchievementPopups() {
+    auto* dialog = new ConfigureAchievementPopups(*achievement_popup, achievement_list);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowModality(Qt::WindowModal);
+    connect(dialog, &ConfigureAchievementPopups::PreviewUnlockRequested, this, [this] {
+        achievement_popup->Clear();
+        achievement_popup->ShowUnlock(GetAchievementPopupTarget(), tr("Preview"),
+                                      tr("This is what an unlock looks like."), 10, game_icon);
+    });
+    connect(dialog, &ConfigureAchievementPopups::PreviewSetCompletedRequested, this, [this] {
+        const auto overview = system.AchievementEngine().GetOverview();
+        int points = 0;
+        for (const auto& achievement : overview.achievements) {
+            points += static_cast<int>(achievement.points);
+        }
+        achievement_popup->Clear();
+        OnAchievementSetCompleted(QString::fromStdString(overview.game),
+                                  static_cast<int>(overview.achievements.size()), points);
+    });
+    dialog->show();
+}
+
+QWidget* GMainWindow::GetAchievementPopupTarget() {
+    // The game may have been closed while the settings are still open
+    return emulation_running ? static_cast<QWidget*>(render_window) : this;
+}
+
 void GMainWindow::OnAchievementSetCompleted(const QString& game, int count, int points) {
-    if (!emulation_running) {
-        return;
-    }
     achievement_popup->ShowSetCompleted(
-        render_window, {
-                           .game = game,
-                           .icon = game_icon,
-                           .achievement_count = count,
-                           .points = points,
-                           .play_time_seconds = play_time_manager->GetPlayTime(game_title_id),
-                       });
+        GetAchievementPopupTarget(),
+        {
+            .game = game,
+            .icon = game_icon,
+            .achievement_count = count,
+            .points = points,
+            .play_time_seconds = play_time_manager->GetPlayTime(game_title_id),
+        });
 }
 
 void GMainWindow::OpenPerGameConfiguration(u64 title_id, const QString& file_name) {

@@ -17,8 +17,9 @@
 #include <QRandomGenerator>
 #include <QUrl>
 #include "citra_qt/achievement_celebration.h"
+#include "citra_qt/achievement_sound.h"
+#include "citra_qt/uisettings.h"
 #include "citra_qt/util/achievement_icon.h"
-#include "common/settings.h"
 
 namespace {
 
@@ -43,6 +44,23 @@ const QColor Panel{36, 26, 69};
 const QColor Box{59, 45, 107};
 const QColor BoxRim{90, 73, 150};
 
+/// The part of the window that the card fills.
+qreal CardScale() {
+    using UISettings::AchievementPopupSize;
+    switch (
+        static_cast<AchievementPopupSize>(UISettings::values.achievement_popup_size.GetValue())) {
+    case AchievementPopupSize::Small:
+        return 0.65;
+    case AchievementPopupSize::Large:
+        return 0.95;
+    case AchievementPopupSize::ExtraLarge:
+        return 1.0;
+    case AchievementPopupSize::Normal:
+        break;
+    }
+    return 0.9;
+}
+
 QFont CardFont(const QFont& base, int pixel_size, bool bold, qreal letter_spacing = 0) {
     QFont font = base;
     font.setPixelSize(pixel_size);
@@ -61,7 +79,8 @@ AchievementCelebration::AchievementCelebration(QWidget* parent, ButtonState butt
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
 
-    fanfare.setSource(QUrl(QStringLiteral("qrc:/achievements/set_completed.wav")));
+    fanfare =
+        new AchievementSound(QUrl(QStringLiteral("qrc:/achievements/set_completed.wav")), this);
 
     frame_timer.setInterval(FrameIntervalMs);
     connect(&frame_timer, &QTimer::timeout, this, &AchievementCelebration::OnFrame);
@@ -98,16 +117,17 @@ void AchievementCelebration::Start(QWidget* target_, const Info& info_) {
     frame_timer.start();
     qApp->installEventFilter(this);
 
-    if (!Settings::values.audio_muted) {
-        fanfare.setVolume(Settings::values.volume.GetValue());
-        fanfare.play();
+    const auto& values = UISettings::values;
+    if (values.achievement_set_sound.GetValue()) {
+        fanfare->Play(QString::fromStdString(values.achievement_set_sound_path.GetValue()),
+                      values.achievement_set_sound_volume.GetValue());
     }
 }
 
 void AchievementCelebration::Stop() {
     qApp->removeEventFilter(this);
     frame_timer.stop();
-    fanfare.stop();
+    fanfare->Stop();
     hide();
 }
 
@@ -151,12 +171,14 @@ void AchievementCelebration::paintEvent(QPaintEvent*) {
     painter.fillRect(rect(), QColor(16, 10, 32, 190));
 
     const qreal scale =
-        std::min(width() * 0.9 / CardSize.width(), height() * 0.9 / CardSize.height());
+        std::min(width() / CardSize.width(), height() / CardSize.height()) * CardScale();
     painter.translate(rect().center());
     painter.scale(scale, scale);
 
     PaintRays(painter, seconds);
     PaintSparkles(painter, seconds);
+    painter.setOpacity(painter.opacity() * UISettings::values.achievement_popup_opacity.GetValue() /
+                       100.0);
     PaintCard(painter);
 }
 

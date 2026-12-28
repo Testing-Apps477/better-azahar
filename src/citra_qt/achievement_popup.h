@@ -5,6 +5,7 @@
 #pragma once
 
 #include <optional>
+#include <QPixmap>
 #include <QPointer>
 #include <QQueue>
 #include <QString>
@@ -12,6 +13,7 @@
 #include <QWidget>
 #include "citra_qt/achievement_celebration.h"
 
+class AchievementSound;
 class QLabel;
 
 /// Shows unlocked achievements one after another on top of the emulated screens.
@@ -22,13 +24,17 @@ public:
     AchievementPopup(QWidget* parent, AchievementCelebration::ButtonState button_state);
 
     /// Shows the popup at the top of the target, or queues it if another one is visible.
-    void ShowUnlock(QWidget* target, const QString& title, const QString& description, int points);
+    void ShowUnlock(QWidget* target, const QString& title, const QString& description, int points,
+                    const QPixmap& icon);
 
     /// Starts the celebration after the unlocks that are still queued.
     void ShowSetCompleted(QWidget* target, const AchievementCelebration::Info& info);
 
     /// Hides everything and forgets the queued ones.
     void Clear();
+
+    AchievementSound& UnlockSound();
+    AchievementSound& SetCompletedSound();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -39,10 +45,12 @@ private:
         QString heading;
         QString title;
         QString description;
+        QPixmap icon;
     };
 
     void ShowNext();
     void HidePopup();
+    void ApplyScale(qreal scale);
     void Reposition();
     void FollowWindow(QWidget* window);
 
@@ -52,6 +60,9 @@ private:
     std::optional<AchievementCelebration::Info> completed_set;
     AchievementCelebration* celebration;
     QTimer timer;
+    AchievementSound* unlock_sound;
+    qreal scale = 1.0;
+    QLabel* icon_label;
     QLabel* heading_label;
     QLabel* title_label;
     QLabel* description_label;

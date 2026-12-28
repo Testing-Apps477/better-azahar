@@ -17,6 +17,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     achievement_list.h
     achievement_popup.cpp
     achievement_popup.h
+    achievement_sound.cpp
+    achievement_sound.h
     applets/mii_selector.cpp
     applets/mii_selector.h
     applets/swkbd.cpp
@@ -40,6 +42,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     configuration/configure.ui
     configuration/configuration_shared.cpp
     configuration/configuration_shared.h
+    configuration/configure_achievement_popups.cpp
+    configuration/configure_achievement_popups.h
     configuration/configure_audio.cpp
     configuration/configure_audio.h
     configuration/configure_audio.ui

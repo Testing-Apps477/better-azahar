@@ -559,13 +559,27 @@ Achievement ParseAchievement(const Json& json) {
     return achievement;
 }
 
+/// Parses an optional condition that applies to the whole set.
+std::shared_ptr<const Condition> ParseSetCondition(const Json& json, const char* key) {
+    const auto it = json.find(key);
+    if (it == json.end()) {
+        return nullptr;
+    }
+    ExpressionParser parser;
+    auto condition = parser.ParseCondition(*it);
+    if (!parser.previous_values.empty()) {
+        Fail("\"prev\" can not be used in \"{}\"", key);
+    }
+    return condition;
+}
+
 AchievementSet ParseSet(const Json& json) {
     // Checked first, as a newer format may have entries that are not known here
     if (ParseNumber(Require(json, "format_version")) != FormatVersion) {
         Fail("this version of the file format is not supported");
     }
-    CheckKeys(json, {"format_version", "game", "title_ids", "guard", "variants", "patches",
-                     "achievements"});
+    CheckKeys(json, {"format_version", "game", "title_ids", "guard", "save_loaded", "variants",
+                     "patches", "achievements"});
 
     AchievementSet set;
     set.game = ParseString(Require(json, "game"), "game");
@@ -576,13 +590,8 @@ AchievementSet ParseSet(const Json& json) {
         }
         set.title_ids.push_back(ParseHexDigits(text, text));
     }
-    if (const auto it = json.find("guard"); it != json.end()) {
-        ExpressionParser parser;
-        set.guard = parser.ParseCondition(*it);
-        if (!parser.previous_values.empty()) {
-            Fail("\"prev\" can not be used in \"guard\"");
-        }
-    }
+    set.guard = ParseSetCondition(json, "guard");
+    set.save_loaded = ParseSetCondition(json, "save_loaded");
     if (const auto it = json.find("variants"); it != json.end()) {
         if (!set.guard) {
             Fail("\"variants\" needs a \"guard\" to choose between them");

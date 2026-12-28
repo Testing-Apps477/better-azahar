@@ -863,6 +863,14 @@ void QtConfig::ReadUIValues() {
 #ifdef ENABLE_DISCORD_RPC
         ReadBasicSetting(UISettings::values.enable_discord_presence);
 #endif
+        ReadBasicSetting(UISettings::values.achievement_popup_size);
+        ReadBasicSetting(UISettings::values.achievement_popup_opacity);
+        ReadBasicSetting(UISettings::values.achievement_unlock_sound);
+        ReadBasicSetting(UISettings::values.achievement_unlock_sound_path);
+        ReadBasicSetting(UISettings::values.achievement_unlock_sound_volume);
+        ReadBasicSetting(UISettings::values.achievement_set_sound);
+        ReadBasicSetting(UISettings::values.achievement_set_sound_path);
+        ReadBasicSetting(UISettings::values.achievement_set_sound_volume);
         ReadBasicSetting(UISettings::values.screenshot_resolution_factor);
 
         ReadUILayoutValues();
@@ -1408,6 +1416,14 @@ void QtConfig::SaveUIValues() {
 #ifdef ENABLE_DISCORD_RPC
         WriteBasicSetting(UISettings::values.enable_discord_presence);
 #endif
+        WriteBasicSetting(UISettings::values.achievement_popup_size);
+        WriteBasicSetting(UISettings::values.achievement_popup_opacity);
+        WriteBasicSetting(UISettings::values.achievement_unlock_sound);
+        WriteBasicSetting(UISettings::values.achievement_unlock_sound_path);
+        WriteBasicSetting(UISettings::values.achievement_unlock_sound_volume);
+        WriteBasicSetting(UISettings::values.achievement_set_sound);
+        WriteBasicSetting(UISettings::values.achievement_set_sound_path);
+        WriteBasicSetting(UISettings::values.achievement_set_sound_volume);
         WriteBasicSetting(UISettings::values.screenshot_resolution_factor);
 
         SaveUILayoutValues();

@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include <utility>
 #include <QCheckBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
@@ -10,19 +11,19 @@
 #include <QListWidget>
 #include <QLocale>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QStyledItemDelegate>
 #include <QVBoxLayout>
 #include "citra_qt/achievement_list.h"
-#include "citra_qt/util/achievement_icon.h"
 #include "core/achievements/achievements.h"
 
 namespace {
 
 constexpr int RefreshIntervalMs = 1000;
-constexpr int IconSize = 32;
+constexpr int IconSize = 48;
 constexpr int Margin = 10;
 constexpr int DetailWidth = 130;
 
@@ -32,9 +33,13 @@ enum Role {
     DetailRole,
     PointsRole,
     UnlockedRole,
+    IconRole,
+    /// What the icon was made for, to only make it again if needed.
+    IconKeyRole,
+    IdRole,
 };
 
-/// Draws a trophy, the title above the description, and the points above the unlock date.
+/// Draws the icon, the title above the description, and the points above the unlock date.
 class AchievementDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -54,9 +59,14 @@ public:
         const QRect area = option.rect.adjusted(Margin, Margin, -Margin, -Margin);
 
         painter->save();
-        painter->drawPixmap(
-            area.left(), area.top(),
-            CreateTrophyPixmap(IconSize, painter->device()->devicePixelRatioF(), unlocked));
+        if (option.state & QStyle::State_Selected) {
+            QColor highlight = option.palette.color(QPalette::Highlight);
+            highlight.setAlpha(60);
+            painter->fillRect(option.rect, highlight);
+        }
+        painter->setRenderHint(QPainter::SmoothPixmapTransform);
+        painter->drawPixmap(QRect(area.topLeft(), QSize(IconSize, IconSize)),
+                            index.data(IconRole).value<QPixmap>());
 
         const QFont title_font = TitleFont(option);
         const int title_height = QFontMetrics(title_font).height();
@@ -95,8 +105,8 @@ private:
 } // namespace
 
 AchievementListDialog::AchievementListDialog(Achievements::AchievementEngine& engine_,
-                                             QWidget* parent)
-    : QDialog(parent), engine{engine_} {
+                                             IconProvider icon_provider_, QWidget* parent)
+    : QDialog(parent), engine{engine_}, icon_provider{std::move(icon_provider_)} {
     setWindowTitle(tr("Achievements"));
     resize(620, 640);
 
@@ -115,8 +125,10 @@ AchievementListDialog::AchievementListDialog(Achievements::AchievementEngine& en
 
     list = new QListWidget(this);
     list->setItemDelegate(new AchievementDelegate(list));
-    list->setSelectionMode(QAbstractItemView::NoSelection);
-    list->setFocusPolicy(Qt::NoFocus);
+    list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    list->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(list, &QListWidget::customContextMenuRequested, this,
+            [this](const QPoint& position) { ShowResetMenu(list->mapToGlobal(position)); });
     list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     list->setResizeMode(QListView::Adjust);
@@ -124,13 +136,13 @@ AchievementListDialog::AchievementListDialog(Achievements::AchievementEngine& en
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
 
-    auto* preview_menu = new QMenu(this);
-    preview_menu->addAction(tr("Achievement unlocked"), this,
-                            &AchievementListDialog::PreviewUnlockRequested);
-    preview_menu->addAction(tr("Set complete"), this,
-                            &AchievementListDialog::PreviewSetCompletedRequested);
-    auto* preview_button = buttons->addButton(tr("Preview"), QDialogButtonBox::ActionRole);
-    preview_button->setMenu(preview_menu);
+    auto* popups_button = buttons->addButton(tr("Popups..."), QDialogButtonBox::ActionRole);
+    connect(popups_button, &QPushButton::clicked, this,
+            &AchievementListDialog::PopupSettingsRequested);
+    auto* reset_button = buttons->addButton(tr("Reset..."), QDialogButtonBox::ActionRole);
+    connect(reset_button, &QPushButton::clicked, this, [this, reset_button] {
+        ShowResetMenu(reset_button->mapToGlobal(QPoint(0, reset_button->height())));
+    });
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(game_label);
@@ -185,6 +197,8 @@ void AchievementListDialog::Refresh() {
             unlocked_points += info.points;
             detail = QLocale().toString(QDateTime::fromSecsSinceEpoch(*info.unlock_time).date(),
                                         QLocale::ShortFormat);
+        } else if (info.waiting_after_reset) {
+            detail = tr("Reset");
         } else if (info.progress && !secret) {
             detail = QStringLiteral("%1 / %2")
                          .arg(std::clamp<s64>(*info.progress, 0, info.progress_target))
@@ -199,6 +213,19 @@ void AchievementListDialog::Refresh() {
         item->setData(DetailRole, detail);
         item->setData(PointsRole, tr("%1 points").arg(info.points));
         item->setData(UnlockedRole, unlocked);
+        item->setData(IdRole, QString::fromStdString(info.id));
+        item->setToolTip(info.waiting_after_reset
+                             ? tr("This is still done in the current save. It can be earned again "
+                                  "in a new game or an earlier save.")
+                             : QString());
+        const QString icon_key = QStringLiteral("%1/%2/%3")
+                                     .arg(overview.title_id)
+                                     .arg(QString::fromStdString(info.id))
+                                     .arg(unlocked);
+        if (item->data(IconKeyRole).toString() != icon_key) {
+            item->setData(IconKeyRole, icon_key);
+            item->setData(IconRole, icon_provider(overview.title_id, info));
+        }
     }
 
     game_label->setText(QString::fromStdString(overview.game));
@@ -247,4 +274,54 @@ void AchievementListDialog::RefreshPatches(const Achievements::Overview& overvie
         box->setEnabled(compatible);
         box->setChecked(patch.enabled && compatible);
     }
+}
+
+void AchievementListDialog::ShowResetMenu(const QPoint& position) {
+    QStringList selected;
+    QStringList all;
+    for (int i = 0; i < list->count(); ++i) {
+        const auto* item = list->item(i);
+        if (!item->data(UnlockedRole).toBool()) {
+            continue;
+        }
+        all.push_back(item->data(IdRole).toString());
+        if (item->isSelected()) {
+            selected.push_back(all.back());
+        }
+    }
+
+    QMenu menu(this);
+    auto* reset_selected =
+        menu.addAction(selected.isEmpty() ? tr("Reset Selected (select unlocked ones first)")
+                                          : tr("Reset Selected (%1)").arg(selected.size()));
+    reset_selected->setEnabled(!selected.isEmpty());
+    auto* reset_all = menu.addAction(tr("Reset All (%1)").arg(all.size()));
+    reset_all->setEnabled(!all.isEmpty());
+
+    const auto* chosen = menu.exec(position);
+    if (chosen == reset_selected) {
+        ConfirmReset(selected);
+    } else if (chosen == reset_all) {
+        ConfirmReset(all);
+    }
+}
+
+void AchievementListDialog::ConfirmReset(const QStringList& ids) {
+    const auto answer = QMessageBox::question(
+        this, tr("Reset Achievements"),
+        tr("Lock achievements again? Selected: %1. Their unlock dates are lost.\n\n"
+           "Most of them can only be earned again in a new game or an earlier save, as what they "
+           "ask for is already done in the current one. Your save is not changed.")
+            .arg(ids.size()),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer != QMessageBox::Yes) {
+        return;
+    }
+    std::vector<std::string> list_of_ids;
+    for (const auto& id : ids) {
+        list_of_ids.push_back(id.toStdString());
+    }
+    engine.ResetAchievements(list_of_ids);
+    list->clearSelection();
+    Refresh();
 }

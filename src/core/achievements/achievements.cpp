@@ -26,12 +26,15 @@ namespace Achievements {
 namespace {
 
 constexpr s64 CheckIntervalTicks = BASE_CLOCK_RATE_ARM11 / 10;
+/// Parts of a save can still be empty for a moment after it is loaded.
+constexpr u32 SettledSaveChecks = 50;
 constexpr u32 ProgressVersion = 1;
 
 struct SavedProgress {
     std::map<std::string, s64> unlocked;
     std::optional<s64> completion_time;
     std::set<std::string> disabled_patches;
+    std::set<std::string> waiting_after_reset;
 };
 
 SavedProgress ParseProgress(const std::string& text) {
@@ -45,6 +48,9 @@ SavedProgress ParseProgress(const std::string& text) {
     }
     if (const auto it = json.find("disabled_patches"); it != json.end()) {
         progress.disabled_patches = it->get<std::set<std::string>>();
+    }
+    if (const auto it = json.find("waiting_after_reset"); it != json.end()) {
+        progress.waiting_after_reset = it->get<std::set<std::string>>();
     }
     return progress;
 }
@@ -83,14 +89,16 @@ void AchievementEngine::SetCompletionCallback(CompletionCallback callback) {
     completion_callback = std::move(callback);
 }
 
-void AchievementEngine::Load(u64 title_id) {
+void AchievementEngine::Load(u64 title_id_) {
     std::scoped_lock lock{mutex};
+    title_id = title_id_;
     set.reset();
     load_error.clear();
     states.clear();
     unlocked.clear();
     completion_time.reset();
     disabled_patches.clear();
+    waiting_after_reset.clear();
     patch_statuses.clear();
     addr_shift.reset();
 
@@ -198,6 +206,10 @@ void AchievementEngine::Check(const MemoryReader& read, const CodeWriter& write_
         const s64 now = std::chrono::duration_cast<std::chrono::seconds>(
                             std::chrono::system_clock::now().time_since_epoch())
                             .count();
+        const bool save_loaded =
+            !set->save_loaded || set->save_loaded->Test(context).value_or(false);
+        save_loaded_checks = save_loaded ? save_loaded_checks + 1 : 0;
+        bool progress_changed = false;
         for (std::size_t i = 0; i < states.size(); ++i) {
             const auto& achievement = set->achievements[i];
             auto& state = states[i];
@@ -207,10 +219,20 @@ void AchievementEngine::Check(const MemoryReader& read, const CodeWriter& write_
             if (achievement.progress) {
                 state.progress = achievement.progress->value->Get(context);
             }
-            const bool passed = achievement.condition->Test(context).value_or(false);
+            const auto result = achievement.condition->Test(context);
             for (const auto& value : achievement.previous_values) {
                 value->Update(context);
             }
+            if (waiting_after_reset.contains(achievement.id)) {
+                const bool is_unmet = save_loaded_checks > SettledSaveChecks && result == false;
+                state.unmet_checks = is_unmet ? state.unmet_checks + 1 : 0;
+                if (state.unmet_checks >= achievement.hold) {
+                    waiting_after_reset.erase(achievement.id);
+                    progress_changed = true;
+                }
+                continue;
+            }
+            const bool passed = result.value_or(false);
             state.held_checks = passed ? state.held_checks + 1 : 0;
             if (state.held_checks >= achievement.hold) {
                 unlocked.emplace(achievement.id, now);
@@ -224,7 +246,7 @@ void AchievementEngine::Check(const MemoryReader& read, const CodeWriter& write_
             completion = MakeCompletion();
             LOG_INFO(Core, "Completed the achievement set");
         }
-        if (!new_unlocks.empty() || completion) {
+        if (!new_unlocks.empty() || completion || progress_changed) {
             SaveProgress();
         }
     }
@@ -263,6 +285,7 @@ std::optional<u32> AchievementEngine::FindAddressShift(const MemoryReader& read)
 
 void AchievementEngine::ResetTransientState() {
     addr_shift.reset();
+    save_loaded_checks = 0;
     std::ranges::fill(states, State{});
     std::ranges::fill(patch_statuses, PatchStatus::Waiting);
     if (set) {
@@ -283,6 +306,7 @@ AchievementInfo AchievementEngine::MakeInfo(std::size_t index) const {
         .points = achievement.points,
         .hidden = achievement.hidden,
     };
+    info.waiting_after_reset = waiting_after_reset.contains(achievement.id);
     if (const auto it = unlocked.find(achievement.id); it != unlocked.end()) {
         info.unlock_time = it->second;
     }
@@ -320,6 +344,22 @@ void AchievementEngine::UpdatePatches(const MemoryReader& read, const CodeWriter
     }
 }
 
+void AchievementEngine::ResetAchievements(std::span<const std::string> ids) {
+    std::scoped_lock lock{mutex};
+    if (!set) {
+        return;
+    }
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        const auto& id = set->achievements[i].id;
+        if (std::ranges::find(ids, id) != ids.end() && unlocked.erase(id) != 0) {
+            waiting_after_reset.insert(id);
+            states[i] = {};
+            completion_time.reset();
+        }
+    }
+    SaveProgress();
+}
+
 void AchievementEngine::SetPatchEnabled(const std::string& id, bool enabled) {
     std::scoped_lock lock{mutex};
     if (enabled) {
@@ -349,7 +389,8 @@ SetCompletion AchievementEngine::MakeCompletion() const {
 
 Overview AchievementEngine::GetOverview() const {
     std::scoped_lock lock{mutex};
-    Overview overview{.error = load_error, .completion_time = completion_time};
+    Overview overview{
+        .title_id = title_id, .error = load_error, .completion_time = completion_time};
     if (set) {
         overview.game = set->game;
         for (std::size_t i = 0; i < set->achievements.size(); ++i) {
@@ -379,6 +420,7 @@ void AchievementEngine::LoadProgress() {
         unlocked = std::move(progress.unlocked);
         completion_time = progress.completion_time;
         disabled_patches = std::move(progress.disabled_patches);
+        waiting_after_reset = std::move(progress.waiting_after_reset);
     } catch (const std::exception& error) {
         // Keep the file, as the next unlock would overwrite it
         const std::string backup_path = progress_path + ".bak";
@@ -395,6 +437,9 @@ void AchievementEngine::SaveProgress() const {
     }
     if (!disabled_patches.empty()) {
         json["disabled_patches"] = disabled_patches;
+    }
+    if (!waiting_after_reset.empty()) {
+        json["waiting_after_reset"] = waiting_after_reset;
     }
     const std::string text = json.dump(4);
 

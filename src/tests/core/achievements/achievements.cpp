@@ -341,6 +341,62 @@ TEST_CASE("Achievement patches", "[core][achievements]") {
     }
 }
 
+TEST_CASE("Achievements can be earned again after a reset", "[core][achievements]") {
+    const auto json = MakeSet(MakeAchievement(FirstByteSet),
+                              R"("save_loaded": {"left": {"read": "u8", "addr": "0x08000010"},
+                                   "op": "!=", "right": 0},)");
+    EngineFixture fixture{json};
+    const auto info = [&] { return fixture.engine->GetOverview().achievements[0]; };
+    const std::vector<std::string> ids{"test"};
+
+    fixture.memory.bytes[0] = 1;
+    fixture.memory.bytes[0x10] = 1;
+    fixture.Check(5);
+    REQUIRE(fixture.unlocks.size() == 1);
+    REQUIRE(fixture.completions.size() == 1);
+
+    fixture.engine->ResetAchievements(ids);
+    CHECK_FALSE(info().unlock_time);
+    CHECK(info().waiting_after_reset);
+    CHECK_FALSE(fixture.engine->GetOverview().completion_time);
+
+    // Not in the same save, also not after a restart
+    fixture.Check(5);
+    fixture.Start(json);
+    fixture.Check(5);
+    CHECK(fixture.unlocks.size() == 1);
+
+    // Nor by going through the title screen, where the data is empty
+    fixture.memory.bytes[0] = 0;
+    fixture.memory.bytes[0x10] = 0;
+    fixture.Check(5);
+    fixture.memory.bytes[0] = 1;
+    fixture.memory.bytes[0x10] = 1;
+    fixture.Check(5);
+    CHECK(fixture.unlocks.size() == 1);
+    CHECK(info().waiting_after_reset);
+
+    // Nor while a save is still being loaded
+    fixture.memory.bytes[0x10] = 0;
+    fixture.Check();
+    fixture.memory.bytes[0] = 0;
+    fixture.memory.bytes[0x10] = 1;
+    fixture.Check(30);
+    fixture.memory.bytes[0] = 1;
+    fixture.Check(100);
+    CHECK(fixture.unlocks.size() == 1);
+
+    // A new save
+    fixture.memory.bytes[0] = 0;
+    fixture.Check(5);
+    CHECK_FALSE(info().waiting_after_reset);
+    fixture.memory.bytes[0] = 1;
+    fixture.Check(5);
+    CHECK(fixture.unlocks.size() == 2);
+    CHECK(fixture.completions.size() == 2);
+    CHECK(info().unlock_time);
+}
+
 TEST_CASE("Damaged achievement progress is kept as a backup", "[core][achievements]") {
     const auto json = MakeSet(MakeAchievement(FirstByteSet));
     EngineFixture fixture{json};

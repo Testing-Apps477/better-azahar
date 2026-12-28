@@ -10,6 +10,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 #include "common/common_types.h"
@@ -34,6 +35,8 @@ struct AchievementInfo {
     /// Only known while the save data of the game is loaded.
     std::optional<s64> progress;
     s64 progress_target = 0;
+    /// The achievement was reset, and what it asks for is still done in the current save.
+    bool waiting_after_reset = false;
 };
 
 enum class PatchStatus {
@@ -53,6 +56,7 @@ struct PatchInfo {
 };
 
 struct Overview {
+    u64 title_id = 0;
     std::string game;
     std::vector<AchievementInfo> achievements;
     std::vector<PatchInfo> patches;
@@ -101,6 +105,10 @@ public:
     /// Runs a single check of all locked achievements, and applies or reverts the patches.
     void Check(const MemoryReader& read, const CodeWriter& write_code);
 
+    /// Locks achievements again. They can only be unlocked after their condition was false in a
+    /// loaded save, as they would otherwise unlock right away.
+    void ResetAchievements(std::span<const std::string> ids);
+
     /// Remembers whether a patch is enabled. It is applied or reverted in the next check.
     void SetPatchEnabled(const std::string& id, bool enabled);
 
@@ -116,6 +124,8 @@ public:
 private:
     struct State {
         u32 held_checks = 0;
+        /// Consecutive checks in which the condition was false, only used after a reset.
+        u32 unmet_checks = 0;
         std::optional<s64> progress;
     };
 
@@ -140,6 +150,7 @@ private:
     mutable std::mutex mutex;
     std::optional<AchievementSet> set;
     std::string load_error;
+    u64 title_id = 0;
     std::string progress_path;
     /// One entry for each achievement in the set.
     std::vector<State> states;
@@ -149,8 +160,12 @@ private:
     std::set<std::string> disabled_patches;
     /// Achievement IDs and unlock times. Keeps IDs that are not in the current set.
     std::map<std::string, s64> unlocked;
+    /// Achievements that were reset, until their condition is false.
+    std::set<std::string> waiting_after_reset;
     /// When the set was completed. Cleared if achievements are added to the set later.
     std::optional<s64> completion_time;
+    /// Consecutive checks in which a save was loaded.
+    u32 save_loaded_checks = 0;
     /// The address shift for which the guard was true in the last check.
     std::optional<u32> addr_shift;
 };

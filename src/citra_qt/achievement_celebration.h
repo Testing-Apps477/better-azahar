@@ -11,10 +11,11 @@
 #include <QPixmap>
 #include <QPointF>
 #include <QPointer>
-#include <QSoundEffect>
 #include <QString>
 #include <QTimer>
 #include <QWidget>
+
+class AchievementSound;
 
 /// Covers the emulated screens with a celebration when every achievement of a game is unlocked.
 /// It closes by itself, or when a key, mouse button or button of the emulated console is pressed.
@@ -37,6 +38,10 @@ public:
 
     void Start(QWidget* target, const Info& info);
     void Stop();
+
+    AchievementSound& Sound() {
+        return *fanfare;
+    }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -66,5 +71,5 @@ private:
     std::vector<Sparkle> sparkles;
     QElapsedTimer elapsed;
     QTimer frame_timer;
-    QSoundEffect fanfare;
+    AchievementSound* fanfare;
 };

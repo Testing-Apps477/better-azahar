@@ -186,7 +186,7 @@ signals:
     void BundleFinished(bool is_bundle, bool success);
     void CIAInstallFinished();
     void InfoLEDColorChanged();
-    void AchievementUnlocked(QString title, QString description, int points);
+    void AchievementUnlocked(QString id, QString title, QString description, int points);
     void AchievementSetCompleted(QString game, int count, int points);
     // Signal that tells widgets to update icons to use the current theme
     void UpdateThemedIcons();
@@ -290,6 +290,7 @@ private slots:
     void OnGameListOpenPerGameProperties(const QString& file);
     void OnConfigurePerGame();
     void OnShowAchievements();
+    void OnConfigureAchievementPopups();
     void OnAchievementSetCompleted(const QString& game, int count, int points);
     void OnMenuLoadFile();
     void OnMenuSetUpSystemFiles();
@@ -380,6 +381,7 @@ private:
     void ShowMouseCursor();
     void OpenPerGameConfiguration(u64 title_id, const QString& file_name);
     void UpdateVolumeUI();
+    QWidget* GetAchievementPopupTarget();
     void UpdateAPIIndicator(bool update = false);
     void UpdateStatusButtons();
 #ifdef __unix__
