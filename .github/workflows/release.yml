@@ -97,6 +97,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: dist/achievements
+          path: source
       - uses: actions/download-artifact@v8
         with:
           path: download
@@ -122,6 +126,8 @@ jobs:
       - name: Run the other tests
         shell: pwsh
         run: |
+          # Where the source was when the tests were built, as they read these files from there.
+          Copy-Item source/dist/achievements (New-Item /__w/better-azahar/better-azahar/dist -ItemType Directory -Force) -Recurse
           & tests/tests.exe
           if ($LASTEXITCODE -ne 0) { throw "Failed with $LASTEXITCODE" }
 
