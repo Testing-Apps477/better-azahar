@@ -5,6 +5,11 @@ Each file holds the achievements of one game and is named after its title ID, su
 `achievements.qrc`. A file with the same name in the `achievements` folder of the user directory is
 used instead of the built-in one, so a set can be changed without building the emulator.
 
+Icons are in `icons/<title ID>/<id>.png` (128x128) and have to be listed in `achievements.qrc` too.
+`_hidden.png` is shown for hidden achievements that are locked. Icons in the same place in the user
+directory are used first. Without an icon, the icon of the game is shown. Locked achievements are
+shown in gray, so only the colored version is needed.
+
 Unlocked achievements are saved in `achievements/progress/<title ID>.json` in the user directory.
 
 ## Format
@@ -32,6 +37,7 @@ Unlocked achievements are saved in `achievements/progress/<title ID>.json` in th
 | Entry | Meaning |
 | --- | --- |
 | `guard` | Optional condition that has to be true before anything is checked, such as "a save is loaded". |
+| `save_loaded` | Optional condition that tells a loaded save from empty data that already passes the guard, such as on the title screen. After a reset, an achievement can only unlock again once its condition was false in a loaded save. |
 | `variants` | Optional. Other game versions that have the same data at different addresses. The guard is tried without a shift first, then with the `addr_shift` of each variant. The shift is added to every address. |
 | `patches` | Optional, see below. Needs a `guard`. |
 | `id` | Unique, and must never change, as saved progress refers to it. |

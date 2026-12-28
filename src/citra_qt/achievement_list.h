@@ -4,8 +4,11 @@
 
 #pragma once
 
+#include <functional>
 #include <vector>
 #include <QDialog>
+#include <QPixmap>
+#include <QStringList>
 #include <QTimer>
 
 class QCheckBox;
@@ -16,6 +19,7 @@ class QVBoxLayout;
 
 namespace Achievements {
 class AchievementEngine;
+struct AchievementInfo;
 struct Overview;
 } // namespace Achievements
 
@@ -24,17 +28,24 @@ class AchievementListDialog : public QDialog {
     Q_OBJECT
 
 public:
-    explicit AchievementListDialog(Achievements::AchievementEngine& engine, QWidget* parent);
+    /// Returns the icon to show for an achievement, which depends on whether it is unlocked.
+    using IconProvider =
+        std::function<QPixmap(quint64 title_id, const Achievements::AchievementInfo& info)>;
+
+    AchievementListDialog(Achievements::AchievementEngine& engine, IconProvider icon_provider,
+                          QWidget* parent);
 
 signals:
-    void PreviewUnlockRequested();
-    void PreviewSetCompletedRequested();
+    void PopupSettingsRequested();
 
 private:
     void Refresh();
     void RefreshPatches(const Achievements::Overview& overview);
+    void ShowResetMenu(const QPoint& position);
+    void ConfirmReset(const QStringList& ids);
 
     Achievements::AchievementEngine& engine;
+    IconProvider icon_provider;
     QLabel* game_label;
     QLabel* summary_label;
     QProgressBar* progress_bar;

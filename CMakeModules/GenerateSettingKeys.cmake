@@ -247,6 +247,14 @@ if (ENABLE_QT)
         "useOnScreenSoftwareKeyboard"
         "inserted_cartridge"
         "enable_discord_presence"
+        "achievement_popup_size"
+        "achievement_popup_opacity"
+        "achievement_unlock_sound"
+        "achievement_unlock_sound_path"
+        "achievement_unlock_sound_volume"
+        "achievement_set_sound"
+        "achievement_set_sound_path"
+        "achievement_set_sound_volume"
         "iconSize"
         "row1" # The keys for this and...
         "row2" # this suck ass.

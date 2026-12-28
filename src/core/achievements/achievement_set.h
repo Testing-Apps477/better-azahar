@@ -103,6 +103,8 @@ struct AchievementSet {
     std::string game;
     std::vector<u64> title_ids;
     std::shared_ptr<const Condition> guard;
+    /// Whether a save is loaded, as opposed to empty data that already passes the guard.
+    std::shared_ptr<const Condition> save_loaded;
     std::vector<Variant> variants;
     std::vector<Patch> patches;
     std::vector<Achievement> achievements;
