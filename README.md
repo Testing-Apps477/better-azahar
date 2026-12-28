@@ -14,6 +14,18 @@ The project continues the legacy of **Citra** and is actively developed by a com
 
 *Azahar is not affiliated with or endorsed by Nintendo.*
 
+# About this version
+
+This is a modified version of Azahar, and isn't made or supported by the Azahar team.
+
+- **Installing:** download the newest Windows zip from the [Releases](https://github.com/testing-apps477/better-azahar/releases) of this repository, extract it, and run `azahar.exe`.
+- **Updating:** *Help > Check for Updates* downloads and installs the newest release of this repository, then restarts Azahar. If a game is running, the update is installed when you close Azahar. Settings, saves and games are kept.
+- **Official Azahar releases:** *Help > Check for Official Azahar Release* only tells you whether there is one that this version doesn't include yet. It never installs it, because that would replace this version.
+
+Every change to `master` is built, tested and published by `.github/workflows/release.yml`. Merge an official release into `master` to add it.
+
+Everything below is from the official project.
+
 # Installation
 
 ### Windows

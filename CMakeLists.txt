@@ -128,6 +128,9 @@ option(USE_SYSTEM_TEAKRA "Use system teakra lib (instead of the bundled one)" OF
 option(ENABLE_QT "Enable the Qt frontend" ON)
 option(ENABLE_QT_TRANSLATION "Enable translations for the Qt frontend" ON)
 option(ENABLE_QT_UPDATE_CHECKER "Enable built-in update checker for the Qt frontend" OFF)
+set(FORK_REPOSITORY "" CACHE STRING "GitHub repository (owner/name) that this modified Azahar gets its updates from")
+set(FORK_RELEASE "" CACHE STRING "Release tag that this build is published as, empty to leave out the update buttons")
+set(FORK_OFFICIAL_VERSION "" CACHE STRING "Official Azahar version that this build is based on")
 CMAKE_DEPENDENT_OPTION(ENABLE_SURFACE_VIEWER "Enable the surface viewer debugging tool of the Qt frontend" ON "ENABLE_QT" OFF)
 
 CMAKE_DEPENDENT_OPTION(ENABLE_TESTS "Enable generating tests executable" ON "NOT IOS" OFF)
@@ -419,7 +422,7 @@ if (ENABLE_QT)
         download_qt(6.10.3)
     endif()
 
-    find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia Concurrent)
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia Concurrent Network)
 
     if (UNIX AND NOT APPLE)
         find_package(Qt6 REQUIRED COMPONENTS DBus)

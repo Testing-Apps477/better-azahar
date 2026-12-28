@@ -10,6 +10,15 @@ if [ "$GITHUB_REF_TYPE" == "tag" ]; then
 	export EXTRA_CMAKE_FLAGS=(-DENABLE_QT_UPDATE_CHECKER=ON)
 fi
 
+# Set by the release workflow of this fork
+if [ -n "$FORK_RELEASE" ]; then
+	EXTRA_CMAKE_FLAGS+=(
+		"-DFORK_REPOSITORY=$GITHUB_REPOSITORY"
+		"-DFORK_RELEASE=$FORK_RELEASE"
+		"-DFORK_OFFICIAL_VERSION=$FORK_OFFICIAL_VERSION"
+	)
+fi
+
 x86_64-w64-mingw32.shared-cmake .. \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER_LAUNCHER=ccache \

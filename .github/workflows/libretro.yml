@@ -1,11 +1,7 @@
 name: citra-libretro
 
+# This fork is only used on Windows, which release.yml builds and tests. Run this by hand if needed.
 on:
-  push:
-    branches: [ "*" ]
-    tags: [ "*" ]
-  pull_request:
-    branches: [ master ]
   workflow_dispatch:
 
 concurrency:

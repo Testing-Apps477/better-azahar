@@ -208,6 +208,7 @@ if (ENABLE_TESTS)
 endif()
 
 if (ENABLE_QT)
+    add_subdirectory(fork_update)
     add_subdirectory(citra_qt)
 endif()
 

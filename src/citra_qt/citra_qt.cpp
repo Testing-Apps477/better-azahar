@@ -75,6 +75,7 @@
 #ifdef ENABLE_FFMPEG
 #include "citra_qt/dumping/dumping_dialog.h"
 #endif
+#include "citra_qt/fork_updater.h"
 #include "citra_qt/game_list.h"
 #include "citra_qt/hotkeys.h"
 #include "citra_qt/loading_screen.h"
@@ -1385,6 +1386,8 @@ void GMainWindow::ConnectMenuEvents() {
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://azahar-emu.org/pages/faq/")));
     });
     connect_menu(ui->action_About, &GMainWindow::OnMenuAboutCitra, QAction::AboutRole);
+    ForkUpdater::AddToMenu(ui->menu_Help, ui->action_About, this,
+                           [this] { return emulation_running; });
 }
 
 void GMainWindow::UpdateMenuState() {
@@ -4989,6 +4992,9 @@ int LaunchQtFrontend(int argc, char* argv[]) {
 
     // Register Qt image interface
     system.RegisterImageInterface(std::make_shared<QtImageInterface>());
+
+    // Runs after the main window is gone.
+    SCOPE_EXIT({ ForkUpdater::InstallPendingUpdate(); });
 
     GMainWindow main_window(system);
 
