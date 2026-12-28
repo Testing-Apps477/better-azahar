@@ -18,6 +18,7 @@
 #include "common/common_types.h"
 #include "common/thread.h"
 #include "common/vector_math.h"
+#include "core/achievements/achievements.h"
 #include "core/arm/arm_interface.h"
 #include "core/cheats/cheats.h"
 #include "core/hle/service/apt/applet_manager.h"
@@ -333,6 +334,9 @@ public:
     /// Gets a const reference to the cheat engine
     [[nodiscard]] const Cheats::CheatEngine& CheatEngine() const;
 
+    /// Gets a reference to the achievement engine
+    [[nodiscard]] Achievements::AchievementEngine& AchievementEngine();
+
     /// Gets a reference to the custom texture cache system
     [[nodiscard]] VideoCore::CustomTexManager& CustomTexManager();
 
@@ -544,6 +548,9 @@ private:
 
     /// Cheats manager
     Cheats::CheatEngine cheat_engine;
+
+    /// Achievement engine
+    Achievements::AchievementEngine achievement_engine;
 
     /// Video dumper backend
     std::shared_ptr<VideoDumper::Backend> video_dumper;

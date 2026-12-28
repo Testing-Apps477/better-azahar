@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="achievements">
+        <file>0004000000055E00.json</file>
+        <file>set_completed.wav</file>
+    </qresource>
+</RCC>
