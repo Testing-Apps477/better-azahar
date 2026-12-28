@@ -83,7 +83,7 @@ Core::Timing& Global() {
     return System::GetInstance().CoreTiming();
 }
 
-System::System() : movie{*this}, cheat_engine{*this} {
+System::System() : movie{*this}, cheat_engine{*this}, achievement_engine{*this} {
     // Process pending work instead of just sleeping while waiting for the next frame
     frame_limiter.SetWaitCallback([this](std::chrono::steady_clock::time_point deadline) {
         ProcessPendingWorkUntil(deadline);
@@ -546,6 +546,9 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
     cheat_engine.LoadCheatFile(title_id);
     cheat_engine.Connect(process->process_id);
 
+    achievement_engine.Load(title_id);
+    achievement_engine.Connect(process->process_id);
+
     perf_stats = std::make_unique<PerfStats>(title_id);
 
     if (Settings::values.dump_textures) {
@@ -782,6 +785,10 @@ Cheats::CheatEngine& System::CheatEngine() {
 
 const Cheats::CheatEngine& System::CheatEngine() const {
     return cheat_engine;
+}
+
+Achievements::AchievementEngine& System::AchievementEngine() {
+    return achievement_engine;
 }
 
 void System::RegisterVideoDumper(std::shared_ptr<VideoDumper::Backend> dumper) {
@@ -1045,6 +1052,7 @@ void System::serialize(Archive& ar, const unsigned int file_version) {
         ar & cheats_pid;
         timing->UnlockEventQueue();
         cheat_engine.Connect(cheats_pid);
+        achievement_engine.Connect(cheats_pid);
 
         if (Settings::values.custom_textures) {
             custom_tex_manager->FindCustomTextures();
