@@ -73,8 +73,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir tests
-          mv build/bundle/tests.exe tests/
+          rm build/bundle/tests.exe
           mv build/bundle Better-Azahar
           cp LICENSE.txt Better-Azahar/
           # The next update uses this list to remove files that it no longer has.
@@ -90,7 +89,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: tests
-          path: tests/
+          path: build/bin/fork_update_tests/
 
   test:
     needs: [ version, build ]
@@ -111,12 +110,12 @@ jobs:
             Expand-Archive $zip $folder
             Move-Item "$folder/Better-Azahar/*" $folder
           }
-          Copy-Item download/tests/tests.exe $tests
+          Copy-Item download/tests/fork_update_tests.exe $tests
           $env:FORK_UPDATE_TEST_INSTALL = $install
           $env:FORK_UPDATE_TEST_PACKAGE = $zip
           $env:FORK_UPDATE_TEST_DOWNLOAD = "https://github.com/azahar-emu/azahar/releases/download/2127.1.1/azahar-windows-mxe-2127.1.1.zip"
           foreach ($tag in "[fork_update]", "[fork_update_network]", "[fork_update_real]") {
-            & "$tests/tests.exe" $tag
+            & "$tests/fork_update_tests.exe" $tag
             if ($LASTEXITCODE -ne 0) { throw "$tag failed with $LASTEXITCODE" }
           }
 
