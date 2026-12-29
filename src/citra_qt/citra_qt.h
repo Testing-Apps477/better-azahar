@@ -392,6 +392,10 @@ private:
     void UpdateVolumeUI();
     void InitializeAchievements();
     QWidget* GetAchievementPopupTarget();
+    /// Loads the achievements of a game that is not running, to look at them.
+    void LoadAchievementGame(quint64 title_id);
+    /// Lets the achievement window choose a game if none is running.
+    void UpdateAchievementWindowGames();
     /// Returns the icon of an unlocked achievement, or the one of the game.
     QPixmap GetAchievementIcon(const QString& id) const;
     /// Returns the icon for the list, which is gray while the achievement is locked.
@@ -438,6 +442,9 @@ private:
     /// Whether the menu paused the game, and has to continue it.
     bool achievement_menu_paused = false;
     QPointer<AchievementListDialog> achievement_list;
+    /// The game whose achievements are shown, running or not, and its icon.
+    u64 achievement_title_id = 0;
+    QPixmap achievement_game_icon;
 
     // Created before `config` to ensure that emu data directory
     // isn't created before the check is performed

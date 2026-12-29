@@ -198,6 +198,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     uisettings.h
     user_data_migration.cpp
     user_data_migration.h
+    util/achievement_games.cpp
+    util/achievement_games.h
     util/achievement_icon.cpp
     util/achievement_icon.h
     util/clickable_label.cpp

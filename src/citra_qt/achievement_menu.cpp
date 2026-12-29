@@ -22,6 +22,8 @@
 #include "citra_qt/achievement_theme.h"
 #include "citra_qt/uisettings.h"
 #include "common/file_util.h"
+#include "input_common/keyboard.h"
+#include "input_common/main.h"
 
 using namespace AchievementTheme;
 
@@ -96,12 +98,36 @@ AchievementMenu::AchievementMenu(Achievements::AchievementEngine& engine_,
 AchievementMenu::~AchievementMenu() = default;
 
 void AchievementMenu::Open(QWidget* target, const QPixmap& game_icon_) {
+    has_running_game = true;
+    games.clear();
     game_icon = game_icon_;
-    is_open = true;
     current_set = 0;
-    closing_time.invalidate();
     LoadAchievements();
     ShowPage(Page::Achievements);
+    Show(target);
+}
+
+void AchievementMenu::OpenWithoutGame(QWidget* target, GameProvider game_provider_,
+                                      GameLoader game_loader_, quint64 title_id) {
+    has_running_game = false;
+    game_provider = std::move(game_provider_);
+    game_loader = std::move(game_loader_);
+    FindGames();
+    const auto it = std::ranges::find(games, title_id, &AchievementGame::title_id);
+    if (it != games.end()) {
+        ShowGame(it - games.begin());
+    } else if (games.size() == 1) {
+        ShowGame(0);
+    } else {
+        current_game = 0;
+        ShowPage(Page::Games);
+    }
+    Show(target);
+}
+
+void AchievementMenu::Show(QWidget* target) {
+    is_open = true;
+    closing_time.invalidate();
     CreateDevices();
     // Buttons that are still pressed from opening it do not count
     held = ReadButtons();
@@ -116,16 +142,22 @@ void AchievementMenu::Close() {
     if (!is_open) {
         return;
     }
-    is_open = false;
-    qApp->removeEventFilter(this);
-    HideOverlay();
+    Hide();
     closing_time.start();
 }
 
 void AchievementMenu::Dismiss() {
+    Hide();
+    input_timer.stop();
+}
+
+void AchievementMenu::Hide() {
+    if (is_open && !has_running_game) {
+        // The keys are only passed on while the menu is open, so their release would be missed
+        InputCommon::GetKeyboard()->ReleaseAllKeys();
+    }
     is_open = false;
     qApp->removeEventFilter(this);
-    input_timer.stop();
     HideOverlay();
 }
 
@@ -192,14 +224,23 @@ void AchievementMenu::PollButtons() {
 }
 
 bool AchievementMenu::eventFilter(QObject* object, QEvent* event) {
-    const bool is_key_event =
-        event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride;
+    const bool is_key_event = event->type() == QEvent::KeyPress ||
+                              event->type() == QEvent::ShortcutOverride ||
+                              (event->type() == QEvent::KeyRelease && !has_running_game);
     if (!is_open || !is_key_event || !Target() || QApplication::activeModalWidget() ||
         QApplication::activePopupWidget() || QApplication::activeWindow() != Target()->window()) {
         return AchievementOverlay::eventFilter(object, event);
     }
 
     const auto* key_event = static_cast<QKeyEvent*>(event);
+    if (event->type() == QEvent::KeyRelease) {
+        // The game list reacts to releases
+        if (!key_event->isAutoRepeat()) {
+            InputCommon::GetKeyboard()->ReleaseKey(key_event->key());
+        }
+        event->accept();
+        return true;
+    }
     if ((key_event->modifiers() & ~Qt::KeypadModifier) != Qt::NoModifier) {
         return AchievementOverlay::eventFilter(object, event);
     }
@@ -226,7 +267,15 @@ bool AchievementMenu::eventFilter(QObject* object, QEvent* event) {
         button = B;
         break;
     default:
-        // Keys that are set as buttons of the console go through the devices
+        // Keys that are set as buttons of the console go through the devices. The emulated screens
+        // pass them on, but only while a game is running.
+        if (!has_running_game && event->type() == QEvent::KeyPress) {
+            if (!key_event->isAutoRepeat()) {
+                InputCommon::GetKeyboard()->PressKey(key_event->key());
+            }
+            event->accept();
+            return true;
+        }
         return AchievementOverlay::eventFilter(object, event);
     }
     event->accept();
@@ -299,7 +348,8 @@ void AchievementMenu::Press(Button button) {
         GoBack();
         break;
     case X:
-        if (page == Page::Achievements) {
+        if (page == Page::Achievements || page == Page::Games) {
+            settings_origin = page;
             selected_entry = selected;
             ShowPage(Page::Settings);
         }
@@ -345,11 +395,20 @@ void AchievementMenu::GoBack() {
         return it == rows.end() ? 0 : static_cast<std::size_t>(it - rows.begin());
     };
     switch (page) {
-    case Page::Achievements:
+    case Page::Games:
         Close();
         break;
+    case Page::Achievements:
+        if (games.size() > 1) {
+            // Resets change what is shown there
+            FindGames();
+            ShowPage(Page::Games, current_game);
+        } else {
+            Close();
+        }
+        break;
     case Page::Settings:
-        ShowPage(Page::Achievements, selected_entry);
+        ShowPage(settings_origin, selected_entry);
         break;
     case Page::UnlockPopup:
         ShowPage(Page::Settings, 0);
@@ -368,6 +427,23 @@ void AchievementMenu::GoBack() {
 }
 
 // Pages
+
+void AchievementMenu::FindGames() {
+    games = game_provider();
+    // Nothing is loaded until one is chosen
+    sets.clear();
+    patches.clear();
+    list_rows.clear();
+}
+
+void AchievementMenu::ShowGame(std::size_t index) {
+    current_game = index;
+    current_set = 0;
+    scroll = 0;
+    game_icon = game_loader(games[index].title_id);
+    LoadAchievements();
+    ShowPage(Page::Achievements);
+}
 
 void AchievementMenu::LoadAchievements() {
     const auto overview = engine.GetOverview();
@@ -471,6 +547,9 @@ void AchievementMenu::ShowPage(Page page_, std::size_t selected_) {
 
 void AchievementMenu::UpdateRows() {
     switch (page) {
+    case Page::Games:
+        rows = MakeGameRows();
+        break;
     case Page::Achievements:
         rows.clear();
         break;
@@ -586,6 +665,20 @@ static QString Arrow() {
     return QStringLiteral(">");
 }
 
+std::vector<AchievementMenu::Row> AchievementMenu::MakeGameRows() {
+    std::vector<Row> result;
+    for (std::size_t i = 0; i < games.size(); ++i) {
+        result.push_back({
+            .label = games[i].name,
+            .value = [this, i]() -> QString {
+                return QStringLiteral("%1 / %2").arg(games[i].unlocked).arg(games[i].total);
+            },
+            .confirm = [this, i] { ShowGame(i); },
+        });
+    }
+    return result;
+}
+
 std::vector<AchievementMenu::Row> AchievementMenu::MakeSettingsRows() {
     auto& values = UISettings::values;
     std::vector<Row> result;
@@ -613,7 +706,8 @@ std::vector<AchievementMenu::Row> AchievementMenu::MakeSettingsRows() {
                 [this, i](int) {
                     patches[i].enabled = !patches[i].enabled;
                     engine.SetPatchEnabled(patches[i].id, patches[i].enabled);
-                    notice = tr("This changes once the game continues.");
+                    notice = has_running_game ? tr("This changes once the game continues.")
+                                              : tr("This changes the next time you play.");
                 },
             .is_enabled = is_compatible,
         });
@@ -643,6 +737,9 @@ std::vector<AchievementMenu::Row> AchievementMenu::MakeSettingsRows() {
             .is_enabled = entry.info.unlock_time.has_value(),
             .ask_first = true,
         });
+    }
+    if (settings_origin == Page::Games) {
+        return result;
     }
     const bool has_unlocked = !unlocked.empty();
     result.push_back({
@@ -921,13 +1018,14 @@ void AchievementMenu::PaintAchievements(QPainter& painter, const QRectF& screen)
     const QFont label_font = TitleFont(SmallSize);
     const QFont game_font = TitleFont(18);
     const QFont small_font = TextFont(SmallSize);
-    const QString label = sets.empty()  ? tr("Achievements")
-                          : is_tracking ? tr("Achievements are being tracked")
-                                        : tr("Not tracked until a save is loaded");
+    const QString label = sets.empty()       ? tr("Achievements")
+                          : is_tracking      ? tr("Achievements are being tracked")
+                          : has_running_game ? tr("Not tracked until a save is loaded")
+                                             : tr("Tracked while you play the game");
     qreal label_x = text_x;
     if (!sets.empty()) {
         painter.setPen(Qt::NoPen);
-        painter.setBrush(is_tracking ? Mint : Coral);
+        painter.setBrush(is_tracking || !has_running_game ? Mint : Coral);
         painter.drawEllipse(QPointF(label_x + 4, y + LineHeight(label_font) / 2), 4, 4);
         label_x += 14;
     }
@@ -1114,6 +1212,11 @@ void AchievementMenu::PaintRows(QPainter& painter, const QRectF& screen) {
     const bool can_change = selected < rows.size() && rows[selected].change;
     QString hint = can_change ? tr("Left / Right: Change") : tr("A: Select");
     switch (page) {
+    case Page::Games:
+        title = tr("Choose a Game");
+        hint = rows.empty() ? tr("There are no achievements yet.    X: Settings")
+                            : tr("A: Select    X: Settings");
+        break;
     case Page::Achievements:
         break;
     case Page::Settings:
