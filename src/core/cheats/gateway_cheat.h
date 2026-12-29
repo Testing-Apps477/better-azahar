@@ -1,6 +1,6 @@
-// Copyright 2018-2025 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #pragma once
 
@@ -64,6 +64,9 @@ public:
     bool IsEnabled() const override;
     void SetEnabled(bool enabled) override;
 
+    bool IsHidden() const override;
+    void SetHidden(bool hidden) override;
+
     std::string GetComments() const override;
     std::string GetName() const override;
     std::string GetType() const override;
@@ -79,8 +82,13 @@ public:
     /// This function will pares the file for such structures
     static std::vector<std::shared_ptr<CheatBase>> LoadFile(const std::string& filepath);
 
+    /// Reads a file that the user chose, which can be anything. Only returns cheats that have code,
+    /// and all of them are shown in the quick menu.
+    static std::vector<std::shared_ptr<CheatBase>> ImportFile(const std::string& filepath);
+
 private:
     std::atomic<bool> enabled = false;
+    std::atomic<bool> hidden = false;
     const std::string name;
     std::vector<CheatLine> cheat_lines;
     const std::string comments;

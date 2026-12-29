@@ -195,6 +195,7 @@ if (ENABLE_QT)
         "symbolsPath"
         "movieRecordPath"
         "moviePlaybackPath"
+        "cheatFilePath"
         "videoDumpingPath"
         "gameListRootDir"
         "gameListDeepScan"

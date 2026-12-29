@@ -706,6 +706,7 @@ void QtConfig::ReadPathValues() {
             ReadSetting(Settings::QKeys::movieRecordPath).toString();
         UISettings::values.movie_playback_path =
             ReadSetting(Settings::QKeys::moviePlaybackPath).toString();
+        UISettings::values.cheat_file_path = ReadSetting(Settings::QKeys::cheatFilePath).toString();
         UISettings::values.video_dumping_path =
             ReadSetting(Settings::QKeys::videoDumpingPath).toString();
         UISettings::values.game_dir_deprecated =
@@ -1354,6 +1355,7 @@ void QtConfig::SavePathValues() {
         WriteSetting(Settings::QKeys::symbolsPath, UISettings::values.symbols_path);
         WriteSetting(Settings::QKeys::movieRecordPath, UISettings::values.movie_record_path);
         WriteSetting(Settings::QKeys::moviePlaybackPath, UISettings::values.movie_playback_path);
+        WriteSetting(Settings::QKeys::cheatFilePath, UISettings::values.cheat_file_path);
         WriteSetting(Settings::QKeys::videoDumpingPath, UISettings::values.video_dumping_path);
         qt_config->beginWriteArray(Settings::QKeys::gamedirs);
         for (int i = 0; i < UISettings::values.game_dirs.size(); ++i) {

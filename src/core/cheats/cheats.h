@@ -1,6 +1,6 @@
-// Copyright 2018-2025 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #pragma once
 
@@ -37,6 +37,13 @@ public:
 
     /// Adds a cheat to the cheat engine.
     void AddCheat(std::shared_ptr<CheatBase>&& cheat);
+
+    /// Adds the cheats that are not there yet. Ones with the same name and code count as the same.
+    /// Returns how many were added.
+    std::size_t AddNewCheats(const std::vector<std::shared_ptr<CheatBase>>& cheats);
+
+    /// Replaces all cheats.
+    void SetCheats(std::vector<std::shared_ptr<CheatBase>> cheats);
 
     /// Removes a cheat at the specified index in the cheats list.
     void RemoveCheat(std::size_t index);
