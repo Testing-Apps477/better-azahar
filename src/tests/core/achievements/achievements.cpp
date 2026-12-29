@@ -107,6 +107,9 @@ struct EngineFixture {
             [this](const AchievementInfo& info) { unlocks.push_back(info.id); });
         engine->SetCompletionCallback(
             [this](const SetCompletion& completion) { completions.push_back(completion.points); });
+        engine->SetTrackingCallback([this] { ++tracking_count; });
+        engine->SetProgressCallback(
+            [this](const AchievementInfo& info) { progressed.emplace_back(info.id); });
         engine->Load(TitleId);
     }
 
@@ -124,6 +127,8 @@ struct EngineFixture {
     std::optional<AchievementEngine> engine;
     std::vector<std::string> unlocks;
     std::vector<u32> completions;
+    std::vector<std::string> progressed;
+    int tracking_count = 0;
 };
 
 constexpr auto FirstByteSet = R"({"left": {"read": "u8", "addr": "0x08000000"},
@@ -395,6 +400,130 @@ TEST_CASE("Achievements can be earned again after a reset", "[core][achievements
     CHECK(fixture.unlocks.size() == 2);
     CHECK(fixture.completions.size() == 2);
     CHECK(info().unlock_time);
+}
+
+TEST_CASE("Achievement tracking is reported once per game", "[core][achievements]") {
+    const auto json = MakeSet(MakeAchievement(FirstByteSet),
+                              R"("guard": {"left": {"read": "u8", "addr": "0x08000010"},
+                                            "op": "==", "right": 170},)");
+    EngineFixture fixture{json};
+    fixture.Check(5);
+    CHECK(fixture.tracking_count == 0);
+    CHECK_FALSE(fixture.engine->GetOverview().is_tracking);
+
+    fixture.memory.bytes[0x10] = 170;
+    fixture.Check(5);
+    CHECK(fixture.tracking_count == 1);
+    CHECK(fixture.engine->GetOverview().is_tracking);
+
+    // Not again after going back to the title screen
+    fixture.memory.bytes[0x10] = 0;
+    fixture.Check();
+    CHECK_FALSE(fixture.engine->GetOverview().is_tracking);
+    fixture.memory.bytes[0x10] = 170;
+    fixture.Check();
+    CHECK(fixture.tracking_count == 1);
+
+    fixture.Start(json);
+    fixture.Check();
+    CHECK(fixture.tracking_count == 2);
+}
+
+TEST_CASE("Achievement progress is reported in steps", "[core][achievements]") {
+    const auto make = [](const std::string& id, int target) {
+        const std::string value = R"({"read": "u8", "addr": "0x08000000"})";
+        return MakeAchievement(
+            fmt::format(R"({{"left": {}, "op": ">=", "right": {}}})", value, target),
+            fmt::format(R"("progress": {{"value": {}, "target": {}}},)", value, target), id);
+    };
+    EngineFixture fixture{MakeSet(make("ten", 10) + "," + make("hundred", 100))};
+    auto& value = fixture.memory.bytes[0];
+    using Ids = std::vector<std::string>;
+
+    // What is already in the save is not new
+    value = 3;
+    fixture.Check(60);
+    CHECK(fixture.progressed.empty());
+
+    // Only the closest one, although both took a step
+    value = 5;
+    fixture.Check(5);
+    CHECK(fixture.progressed == Ids{"ten"});
+
+    // Going down and back up is not progress
+    value = 2;
+    fixture.Check(5);
+    value = 5;
+    fixture.Check(5);
+    CHECK(fixture.progressed.size() == 1);
+
+    // Reaching the target is an unlock, the other one takes its own step
+    value = 10;
+    fixture.Check(5);
+    CHECK(fixture.progressed == Ids{"ten", "hundred"});
+    CHECK(fixture.unlocks == Ids{"ten"});
+
+    // Large targets are not reported for every single step
+    value = 11;
+    fixture.Check(5);
+    CHECK(fixture.progressed.size() == 2);
+    value = 15;
+    fixture.Check(5);
+    CHECK(fixture.progressed.size() == 3);
+}
+
+TEST_CASE("Achievement challenges are active until they end", "[core][achievements]") {
+    EngineFixture fixture{MakeSet(MakeAchievement(
+        FirstByteSet,
+        R"("challenge": {"left": {"read": "u8", "addr": "0x08000001"}, "op": "==", "right": 1},)"))};
+    const auto count = [&] { return fixture.engine->GetActiveChallenges().size(); };
+    fixture.Check();
+    CHECK(count() == 0);
+    fixture.memory.bytes[1] = 1;
+    fixture.Check();
+    CHECK(count() == 1);
+    fixture.memory.bytes[1] = 0;
+    fixture.Check();
+    CHECK(count() == 0);
+
+    fixture.memory.bytes[1] = 1;
+    fixture.memory.bytes[0] = 1;
+    fixture.Check(5);
+    CHECK(fixture.unlocks.size() == 1);
+    CHECK(count() == 0);
+}
+
+TEST_CASE("Achievement subsets are completed on their own", "[core][achievements]") {
+    const auto second_byte = R"({"left": {"read": "u8", "addr": "0x08000001"},
+                                 "op": "==", "right": 1})";
+    const std::string subsets = R"("subsets": [{"id": "bonus", "title": "Bonus"}],)";
+    const auto json = MakeSet(MakeAchievement(FirstByteSet, "", "main") + "," +
+                                  MakeAchievement(second_byte, R"("subset": "bonus",)", "extra"),
+                              subsets);
+    EngineFixture fixture{json};
+    fixture.memory.bytes[1] = 1;
+    fixture.Check(5);
+    CHECK(fixture.completions.size() == 1);
+    CHECK_FALSE(fixture.engine->GetOverview().completion_time);
+    CHECK(fixture.engine->GetOverview().subsets[0].completion_time);
+
+    fixture.memory.bytes[0] = 1;
+    fixture.Check(5);
+    CHECK(fixture.completions.size() == 2);
+
+    // Both are remembered
+    fixture.Start(json);
+    fixture.Check(5);
+    CHECK(fixture.completions.size() == 2);
+    CHECK(fixture.engine->GetOverview().completion_time);
+
+    const std::vector<std::string> ids{"extra"};
+    fixture.engine->ResetAchievements(ids);
+    CHECK(fixture.engine->GetOverview().completion_time);
+    CHECK_FALSE(fixture.engine->GetOverview().subsets[0].completion_time);
+
+    CHECK_THROWS(AchievementSet::Parse(
+        MakeSet(MakeAchievement(FirstByteSet, R"("subset": "unknown",)"), subsets)));
 }
 
 TEST_CASE("Damaged achievement progress is kept as a backup", "[core][achievements]") {

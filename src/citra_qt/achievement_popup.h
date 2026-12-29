@@ -5,30 +5,47 @@
 #pragma once
 
 #include <optional>
+#include <QElapsedTimer>
 #include <QPixmap>
-#include <QPointer>
 #include <QQueue>
 #include <QString>
 #include <QTimer>
-#include <QWidget>
 #include "citra_qt/achievement_celebration.h"
+#include "citra_qt/achievement_overlay.h"
 
 class AchievementSound;
-class QLabel;
 
-/// Shows unlocked achievements one after another on top of the emulated screens.
-class AchievementPopup : public QWidget {
+/// Shows unlocked achievements and notes one after another on top of the emulated screens.
+class AchievementPopup : public AchievementOverlay {
     Q_OBJECT
 
 public:
+    struct Note {
+        QString title;
+        QString text;
+        QPixmap icon;
+        /// Also shown if these popups are turned off.
+        bool is_important = false;
+    };
+
     AchievementPopup(QWidget* parent, AchievementCelebration::ButtonState button_state);
 
-    /// Shows the popup at the top of the target, or queues it if another one is visible.
+    /// Shows the popup on the target, or queues it if another one is visible.
     void ShowUnlock(QWidget* target, const QString& title, const QString& description, int points,
                     const QPixmap& icon);
 
-    /// Starts the celebration after the unlocks that are still queued.
+    /// Shows a message about the achievements in general.
+    void ShowNote(QWidget* target, const Note& note);
+
+    /// Starts the celebration after the popups that are still queued.
     void ShowSetCompleted(QWidget* target, const AchievementCelebration::Info& info);
+
+    /// Shows an example over everything else, right away and even if it is turned off.
+    void PreviewUnlock(QWidget* target, const QPixmap& icon);
+    void PreviewSetCompleted(QWidget* target, const AchievementCelebration::Info& info);
+
+    /// Closes the example of a completed set. Returns false if there is none.
+    bool DismissPreview();
 
     /// Hides everything and forgets the queued ones.
     void Clear();
@@ -38,32 +55,46 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
-    bool eventFilter(QObject* object, QEvent* event) override;
+    QRect GetArea(const QSize& target_size) const override;
 
 private:
     struct Message {
-        QString heading;
+        QString label;
         QString title;
         QString description;
+        int points = 0;
         QPixmap icon;
+        bool is_unlock = false;
+        bool is_enabled = true;
     };
 
-    void ShowNext();
-    void HidePopup();
-    void ApplyScale(qreal scale);
-    void Reposition();
-    void FollowWindow(QWidget* window);
+    /// Where everything is, in the unit that the popup is drawn in.
+    struct Layout {
+        QStringList title;
+        QStringList description;
+        QString points;
+        QSizeF size;
+        qreal text_x = 0;
+        qreal text_height = 0;
+        qreal points_width = 0;
+    };
 
-    QPointer<QWidget> target;
-    QPointer<QWidget> followed_window;
+    void Enqueue(QWidget* target, Message message);
+    void ShowNext();
+    void OnFrame();
+    void HidePopup();
+    int GetDuration() const;
+    Layout MakeLayout(qreal max_width) const;
+    qreal GetScale(const QSize& target_size) const;
+
+    /// Remains set between the popups, unlike the one of the window.
+    QPointer<QWidget> next_target;
     QQueue<Message> queue;
+    std::optional<Message> current;
     std::optional<AchievementCelebration::Info> completed_set;
     AchievementCelebration* celebration;
-    QTimer timer;
+    QElapsedTimer elapsed;
+    QTimer frame_timer;
+    QTimer wait_timer;
     AchievementSound* unlock_sound;
-    qreal scale = 1.0;
-    QLabel* icon_label;
-    QLabel* heading_label;
-    QLabel* title_label;
-    QLabel* description_label;
 };

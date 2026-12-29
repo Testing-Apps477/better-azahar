@@ -524,8 +524,8 @@ private:
 };
 
 Achievement ParseAchievement(const Json& json) {
-    CheckKeys(json,
-              {"id", "title", "description", "points", "hidden", "condition", "hold", "progress"});
+    CheckKeys(json, {"id", "title", "description", "points", "hidden", "subset", "condition",
+                     "hold", "challenge", "progress"});
     Achievement achievement;
     achievement.id = ParseString(Require(json, "id"), "id");
     achievement.title = ParseString(Require(json, "title"), "title");
@@ -537,6 +537,9 @@ Achievement ParseAchievement(const Json& json) {
         }
         achievement.hidden = it->get<bool>();
     }
+    if (const auto it = json.find("subset"); it != json.end()) {
+        achievement.subset = ParseString(*it, "subset");
+    }
     const auto hold = json.find("hold");
     achievement.hold = hold == json.end() ? DefaultHold : ParseU32(*hold, "hold");
     if (achievement.hold == 0) {
@@ -545,6 +548,9 @@ Achievement ParseAchievement(const Json& json) {
 
     ExpressionParser parser;
     achievement.condition = parser.ParseCondition(Require(json, "condition"));
+    if (const auto it = json.find("challenge"); it != json.end()) {
+        achievement.challenge = parser.ParseCondition(*it);
+    }
     if (const auto it = json.find("progress"); it != json.end()) {
         CheckKeys(*it, {"value", "target"});
         achievement.progress = Progress{
@@ -579,7 +585,7 @@ AchievementSet ParseSet(const Json& json) {
         Fail("this version of the file format is not supported");
     }
     CheckKeys(json, {"format_version", "game", "title_ids", "guard", "save_loaded", "variants",
-                     "patches", "achievements"});
+                     "patches", "subsets", "achievements"});
 
     AchievementSet set;
     set.game = ParseString(Require(json, "game"), "game");
@@ -629,6 +635,21 @@ AchievementSet ParseSet(const Json& json) {
         }
     }
 
+    std::unordered_set<std::string> subset_ids;
+    if (const auto it = json.find("subsets"); it != json.end()) {
+        for (const auto& entry : RequireArray(*it, "subsets")) {
+            CheckKeys(entry, {"id", "title"});
+            Subset subset{
+                .id = ParseString(Require(entry, "id"), "id"),
+                .title = ParseString(Require(entry, "title"), "title"),
+            };
+            if (subset.id.empty() || !subset_ids.insert(subset.id).second) {
+                Fail("the subset ID \"{}\" is empty or used more than once", subset.id);
+            }
+            set.subsets.push_back(std::move(subset));
+        }
+    }
+
     std::unordered_set<std::string> ids;
     std::size_t index = 0;
     for (const auto& entry : RequireArray(Require(json, "achievements"), "achievements")) {
@@ -637,6 +658,9 @@ AchievementSet ParseSet(const Json& json) {
             auto achievement = ParseAchievement(entry);
             if (!ids.insert(achievement.id).second) {
                 Fail("the ID \"{}\" is used more than once", achievement.id);
+            }
+            if (!achievement.subset.empty() && !subset_ids.contains(achievement.subset)) {
+                Fail("there is no subset \"{}\"", achievement.subset);
             }
             set.achievements.push_back(std::move(achievement));
         } catch (const std::runtime_error& error) {

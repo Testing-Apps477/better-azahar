@@ -10,8 +10,10 @@
 
 class AchievementPopup;
 class AchievementSound;
-class QComboBox;
+class QCheckBox;
 class QGroupBox;
+class QPushButton;
+class QSpinBox;
 
 /// Settings for the look and the sounds of the achievement popups. Changes apply right away.
 class ConfigureAchievementPopups : public QDialog {
@@ -23,11 +25,18 @@ public:
 signals:
     void PreviewUnlockRequested();
     void PreviewSetCompletedRequested();
+    void PreviewTrackersRequested();
 
 private:
-    QComboBox* CreateComboBox(const QList<std::pair<QString, int>>& choices,
-                              Settings::Setting<int>& setting);
-    QGroupBox* CreateSoundGroup(const QString& title, Settings::Setting<bool>& enabled,
+    QWidget* CreateUnlockTab(AchievementPopup& popup);
+    QWidget* CreateSetTab(AchievementPopup& popup);
+    QWidget* CreateTrackerTab();
+
+    QCheckBox* CreateCheckBox(const QString& text, Settings::Setting<bool>& setting);
+    QSpinBox* CreateSpinBox(int minimum, int maximum, int step, const QString& suffix,
+                            Settings::Setting<int>& setting);
+    QPushButton* CreateColorButton(Settings::Setting<int>& setting);
+    QGroupBox* CreateSoundGroup(Settings::Setting<bool>& enabled,
                                 Settings::Setting<std::string>& path,
                                 Settings::Setting<int>& volume, AchievementSound& sound);
 };

@@ -12,73 +12,37 @@
 #include <QEvent>
 #include <QLocale>
 #include <QPainter>
-#include <QPainterPath>
 #include <QRadialGradient>
 #include <QRandomGenerator>
 #include <QUrl>
 #include "citra_qt/achievement_celebration.h"
 #include "citra_qt/achievement_sound.h"
+#include "citra_qt/achievement_theme.h"
 #include "citra_qt/uisettings.h"
 #include "citra_qt/util/achievement_icon.h"
 
+using namespace AchievementTheme;
+
 namespace {
 
-constexpr int DurationMs = 8000;
-constexpr int FadeMs = 350;
+constexpr int FadeMs = 220;
+constexpr int GrowMs = 320;
 constexpr int FrameIntervalMs = 33;
 /// Buttons are often still pressed when the last achievement unlocks.
-constexpr int IgnoreInputMs = 1500;
+constexpr int IgnoreInputMs = 2000;
+constexpr int IgnoreInputInPreviewMs = 300;
 
-constexpr int RayCount = 16;
-constexpr int SparkleCount = 70;
+constexpr int RayCount = 20;
+constexpr int SparkleCount = 48;
 
 /// The card is laid out at this size, and scaled to fit the window.
-constexpr QSizeF CardSize{540, 408};
-
-const QColor Yellow{247, 197, 46};
-const QColor PaleYellow{255, 233, 163};
-const QColor Pink{244, 91, 141};
-const QColor Mint{155, 232, 173};
-const QColor Lavender{181, 168, 217};
-const QColor Panel{36, 26, 69};
-const QColor Box{59, 45, 107};
-const QColor BoxRim{90, 73, 150};
-
-/// The part of the window that the card fills.
-qreal CardScale() {
-    using UISettings::AchievementPopupSize;
-    switch (
-        static_cast<AchievementPopupSize>(UISettings::values.achievement_popup_size.GetValue())) {
-    case AchievementPopupSize::Small:
-        return 0.65;
-    case AchievementPopupSize::Large:
-        return 0.95;
-    case AchievementPopupSize::ExtraLarge:
-        return 1.0;
-    case AchievementPopupSize::Normal:
-        break;
-    }
-    return 0.9;
-}
-
-QFont CardFont(const QFont& base, int pixel_size, bool bold, qreal letter_spacing = 0) {
-    QFont font = base;
-    font.setPixelSize(pixel_size);
-    font.setBold(bold);
-    font.setLetterSpacing(QFont::AbsoluteSpacing, letter_spacing);
-    return font;
-}
+constexpr QSizeF CardSize{400, 404};
+constexpr qreal CardMargin = 16;
 
 } // namespace
 
-// This is a separate window for the same reason as AchievementPopup
 AchievementCelebration::AchievementCelebration(QWidget* parent, ButtonState button_state_)
-    : QWidget(parent, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus |
-                          Qt::WindowTransparentForInput),
-      button_state{std::move(button_state_)} {
-    setAttribute(Qt::WA_TranslucentBackground);
-    setAttribute(Qt::WA_ShowWithoutActivating);
-
+    : AchievementOverlay(parent, false), button_state{std::move(button_state_)} {
     fanfare =
         new AchievementSound(QUrl(QStringLiteral("qrc:/achievements/set_completed.wav")), this);
 
@@ -86,37 +50,42 @@ AchievementCelebration::AchievementCelebration(QWidget* parent, ButtonState butt
     connect(&frame_timer, &QTimer::timeout, this, &AchievementCelebration::OnFrame);
 }
 
-void AchievementCelebration::Start(QWidget* target_, const Info& info_) {
-    target = target_;
+void AchievementCelebration::Start(QWidget* target, const Info& info_, bool is_preview_) {
     info = info_;
+    is_preview = is_preview_;
     if (info.icon.isNull()) {
-        info.icon = CreateTrophyPixmap(96, devicePixelRatioF(), true);
+        info.icon = CreateTrophyPixmap(108, 2, true);
     }
-    date = QLocale().toString(QDate::currentDate(), QLocale::LongFormat);
+    date = QLocale().toString(QDate::currentDate(), QLocale::ShortFormat);
 
+    const QColor accent =
+        QColor::fromRgb(UISettings::values.achievement_set_popup_color.GetValue());
+    const std::array colors{accent, accent, AccentDeep, Mint, Outline};
     auto* random = QRandomGenerator::global();
-    const std::array colors{Yellow, Yellow, QColor(Qt::white), Pink, Mint};
     sparkles.clear();
     for (int i = 0; i < SparkleCount; ++i) {
         const qreal angle = random->generateDouble() * 2 * std::numbers::pi;
-        const qreal speed = 0.4 + 0.8 * random->generateDouble();
+        const qreal reach = 0.45 + 0.55 * random->generateDouble();
         sparkles.push_back({
-            .velocity = QPointF(std::cos(angle), std::sin(angle)) * speed,
-            .color = colors[random->bounded(static_cast<int>(colors.size()))],
-            .size = 7 + 6 * random->generateDouble(),
-            .delay = 2.5 * random->generateDouble() * random->generateDouble(),
-            .is_cross = random->bounded(4) == 0,
+            .velocity = QPointF(std::cos(angle) * 1.15, std::sin(angle) * 0.75) * reach,
+            .color = colors[i % colors.size()],
+            .radius = i % 3 == 0 ? 2.0 : 3.0,
+            .delay = 0.6 * random->generateDouble(),
+            .is_star = i % 7 == 0,
         });
     }
 
     previous_buttons = button_state();
     elapsed.start();
-    OnFrame();
-    show();
+    ShowOver(target);
     raise();
+    OnFrame();
     frame_timer.start();
     qApp->installEventFilter(this);
+    PlaySound();
+}
 
+void AchievementCelebration::PlaySound() {
     const auto& values = UISettings::values;
     if (values.achievement_set_sound.GetValue()) {
         fanfare->Play(QString::fromStdString(values.achievement_set_sound_path.GetValue()),
@@ -128,71 +97,84 @@ void AchievementCelebration::Stop() {
     qApp->removeEventFilter(this);
     frame_timer.stop();
     fanfare->Stop();
-    hide();
+    HideOverlay();
+}
+
+qint64 AchievementCelebration::GetDuration() const {
+    return std::clamp(UISettings::values.achievement_set_popup_duration.GetValue(), 1, 60) * 1000 +
+           2 * FadeMs;
 }
 
 void AchievementCelebration::OnFrame() {
     const quint32 buttons = button_state();
     const bool pressed = (buttons & ~previous_buttons) != 0;
     previous_buttons = buttons;
-    if (!target || elapsed.elapsed() >= DurationMs || (pressed && CanBeDismissed())) {
+    if (!Target() || elapsed.elapsed() >= GetDuration() || (pressed && CanBeDismissed())) {
         Stop();
         return;
-    }
-
-    const QRect area(target->mapToGlobal(QPoint(0, 0)), target->size());
-    if (geometry() != area) {
-        setGeometry(area);
     }
     update();
 }
 
 bool AchievementCelebration::CanBeDismissed() const {
-    return elapsed.elapsed() >= IgnoreInputMs;
+    return elapsed.elapsed() >= (is_preview ? IgnoreInputInPreviewMs : IgnoreInputMs);
 }
 
 bool AchievementCelebration::eventFilter(QObject* object, QEvent* event) {
     if ((event->type() == QEvent::KeyPress || event->type() == QEvent::MouseButtonPress) &&
         CanBeDismissed()) {
         Stop();
+        return true;
     }
-    return QWidget::eventFilter(object, event);
+    return AchievementOverlay::eventFilter(object, event);
+}
+
+QRect AchievementCelebration::GetArea(const QSize& size) const {
+    return QRect(QPoint(0, 0), size);
 }
 
 void AchievementCelebration::paintEvent(QPaintEvent*) {
+    const auto& values = UISettings::values;
+    const QColor accent = QColor::fromRgb(values.achievement_set_popup_color.GetValue());
     const qint64 now = elapsed.elapsed();
     const qreal seconds = now / 1000.0;
 
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-    painter.setOpacity(
-        std::clamp(std::min(now, DurationMs - now) / static_cast<qreal>(FadeMs), 0.0, 1.0));
-    painter.fillRect(rect(), QColor(16, 10, 32, 190));
+    painter.setOpacity(EaseOut(static_cast<qreal>(now) / FadeMs) *
+                       EaseOut(static_cast<qreal>(GetDuration() - now) / FadeMs));
+    painter.fillRect(rect(), WithAlpha(Ink, 0.6));
 
+    const qreal setting = std::clamp(values.achievement_set_popup_size.GetValue(), 25, 400) / 100.0;
+    const qreal largest = std::min(width() / (CardSize.width() + CardMargin),
+                                   height() / (CardSize.height() + CardMargin));
     const qreal scale =
-        std::min(width() / CardSize.width(), height() / CardSize.height()) * CardScale();
-    painter.translate(rect().center());
-    painter.scale(scale, scale);
+        std::min(std::max(std::min(width(), height()) / 720.0, 0.8) * setting, largest);
 
-    PaintRays(painter, seconds);
-    PaintSparkles(painter, seconds);
-    painter.setOpacity(painter.opacity() * UISettings::values.achievement_popup_opacity.GetValue() /
-                       100.0);
-    PaintCard(painter);
+    painter.translate(QRectF(rect()).center());
+    PaintRays(painter, info.subset.isEmpty() ? accent : Outline, seconds);
+    PaintSparkles(painter, scale, seconds);
+
+    // It grows a little too large at first
+    const qreal t = std::min(static_cast<qreal>(now) / GrowMs, 1.0) - 1;
+    const qreal overshoot = t * t * (2.6 * t + 1.6) + 1;
+    painter.scale(scale * (0.85 + 0.15 * overshoot), scale * (0.85 + 0.15 * overshoot));
+    PaintCard(painter, accent);
 }
 
-void AchievementCelebration::PaintRays(QPainter& painter, qreal seconds) const {
-    const qreal radius = CardSize.width();
+void AchievementCelebration::PaintRays(QPainter& painter, const QColor& color,
+                                       qreal seconds) const {
+    const qreal radius = std::max(width(), height()) * 0.75;
     QRadialGradient gradient(QPointF(0, 0), radius);
-    gradient.setColorAt(0.3, QColor(247, 197, 46, 90));
-    gradient.setColorAt(1, QColor(247, 197, 46, 0));
+    gradient.setColorAt(0, WithAlpha(color, 0.25));
+    gradient.setColorAt(0.45, WithAlpha(color, 0.11));
+    gradient.setColorAt(1, WithAlpha(color, 0));
 
     painter.save();
-    painter.rotate(seconds * 8);
+    painter.rotate(seconds * 9);
     painter.setPen(Qt::NoPen);
     painter.setBrush(gradient);
-    const qreal half_width = radius * std::tan(std::numbers::pi / RayCount / 2);
+    const qreal half_width = radius * std::tan(std::numbers::pi / RayCount * 0.4);
     for (int i = 0; i < RayCount; ++i) {
         painter.drawPolygon(QPolygonF{{0, 0}, {radius, -half_width}, {radius, half_width}});
         painter.rotate(360.0 / RayCount);
@@ -200,101 +182,99 @@ void AchievementCelebration::PaintRays(QPainter& painter, qreal seconds) const {
     painter.restore();
 }
 
-void AchievementCelebration::PaintSparkles(QPainter& painter, qreal seconds) const {
-    painter.save();
+void AchievementCelebration::PaintSparkles(QPainter& painter, qreal scale, qreal seconds) const {
+    // Each one flies out, then drifts down and fades. They come back in waves.
+    constexpr qreal WaveTime = 3;
+    constexpr qreal FlyTime = 0.8;
+    const qreal spread = std::max(width(), height()) * 0.55;
     for (const auto& sparkle : sparkles) {
-        const qreal age = seconds - sparkle.delay;
-        if (age < 0) {
+        const qreal started = seconds - sparkle.delay;
+        if (started < 0) {
             continue;
         }
-        // A burst that slows down and then drifts down
-        const qreal distance = 1 - std::exp(-2.5 * age);
-        const QPointF position(sparkle.velocity.x() * distance * CardSize.width(),
-                               sparkle.velocity.y() * distance * CardSize.height() + 18 * age);
-        const qreal twinkle = 0.7 + 0.3 * std::sin(age * 5 + sparkle.size);
-        QColor color = sparkle.color;
-        color.setAlphaF(twinkle);
-
-        const qreal size = sparkle.size;
-        if (sparkle.is_cross) {
-            const qreal arm = size / 4;
-            painter.fillRect(QRectF(position.x() - size, position.y() - arm / 2, size * 2, arm),
-                             color);
-            painter.fillRect(QRectF(position.x() - arm / 2, position.y() - size, arm, size * 2),
-                             color);
+        const qreal age = std::fmod(started, WaveTime);
+        const qreal rest = 1 - std::min(age / FlyTime, 1.0);
+        const QPointF position = sparkle.velocity * spread * (1 - rest * rest) +
+                                 QPointF(0, std::max(age - FlyTime, 0.0) * 18 * scale);
+        const QColor color = WithAlpha(sparkle.color, std::min(WaveTime - age, 1.0));
+        const qreal radius = sparkle.radius * scale;
+        if (sparkle.is_star) {
+            DrawStar(painter, position, radius * 2.5, color);
         } else {
-            painter.fillRect(QRectF(position - QPointF(size / 2, size / 2), QSizeF(size, size)),
-                             color);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            painter.drawEllipse(position, radius, radius);
         }
     }
-    painter.restore();
 }
 
-void AchievementCelebration::PaintCard(QPainter& painter) const {
+void AchievementCelebration::PaintCard(QPainter& painter, const QColor& accent) const {
+    const bool is_subset = !info.subset.isEmpty();
+    const QColor rim = is_subset ? Outline : accent;
     const QRectF card(QPointF(-CardSize.width() / 2, -CardSize.height() / 2), CardSize);
-    painter.save();
+    const qreal opacity =
+        std::clamp(UISettings::values.achievement_set_popup_opacity.GetValue(), 0, 100) / 100.0;
+    DrawPanel(painter, card, rim, opacity, 2.5, 20);
 
-    // The rims are drawn from the outside to the inside
-    painter.fillRect(card, Pink);
-    painter.fillRect(card.adjusted(3, 3, -3, -3), Panel);
-    painter.fillRect(card.adjusted(7, 7, -7, -7), Yellow);
-    painter.fillRect(card.adjusted(11, 11, -11, -11), Panel);
+    const qreal left = card.left() + 24;
+    const qreal width = card.width() - 48;
+    qreal y = card.top() + 20;
 
-    qreal y = card.top() + 28;
-    const auto draw_line = [&](const QString& text, const QFont& font, const QColor& color) {
-        const QFontMetricsF metrics(font);
-        const QRectF line(card.left() + 30, y, card.width() - 60, metrics.height());
-        painter.setFont(font);
-        painter.setPen(color);
-        painter.drawText(line, Qt::AlignCenter,
-                         metrics.elidedText(text, Qt::ElideRight, line.width()));
-        y += metrics.height();
-    };
+    const QFont label_font = TitleFont(12);
+    const QString label = tr("All %1 earned").arg(info.achievement_count);
+    const qreal star_offset = TextWidth(label_font, label) / 2 + 12;
+    DrawCenteredLine(painter, label_font, 0, y, accent, label);
+    for (const qreal x : {-star_offset, star_offset}) {
+        DrawStar(painter, {x, y + LineHeight(label_font) / 2}, 6, accent);
+    }
+    y += LineHeight(label_font) + 2;
 
-    draw_line(tr("★ ALL %1 EARNED ★").arg(info.achievement_count), CardFont(font(), 13, true, 2),
-              Pink);
-    draw_line(tr("SET COMPLETE"), CardFont(font(), 28, true, 5), Yellow);
+    const QFont headline_font = TitleFont(26);
+    DrawCenteredLine(painter, headline_font, 0, y, Text,
+                     is_subset ? tr("Subset completed") : tr("Set completed"));
+    y += LineHeight(headline_font) + 12;
 
-    y += 10;
-    const QRectF icon(-48, y + 6, 96, 96);
-    painter.fillRect(icon.adjusted(-8, -8, 8, 8), PaleYellow);
-    painter.fillRect(icon.adjusted(-6, -6, 6, 6), Panel);
-    painter.fillRect(icon.adjusted(-4, -4, 4, 4), Yellow);
-    painter.fillRect(icon, Box);
-    painter.drawPixmap(icon, info.icon, info.icon.rect());
-    y = icon.bottom() + 14;
+    const QRectF frame(-61, y, 122, 122);
+    DrawBox(painter, frame, Track, rim, 2.5, 18);
+    DrawPicture(painter, info.icon, frame.adjusted(7, 7, -7, -7), 12);
+    y = frame.bottom() + 10;
 
-    draw_line(info.game, CardFont(font(), 20, true), Qt::white);
-    draw_line(tr("Every achievement in the set"), CardFont(font(), 13, false), Lavender);
+    const QFont game_font = TitleFont(18);
+    DrawCenteredLine(painter, game_font, 0, y, Text, Shorten(game_font, info.game, width));
+    y += LineHeight(game_font);
+    const QFont set_font = TextFont(13);
+    DrawCenteredLine(painter, set_font, 0, y, is_subset ? accent : TextSoft,
+                     is_subset ? Shorten(set_font, info.subset, width)
+                               : tr("Every achievement in the set"));
+    y += LineHeight(set_font) + 14;
 
-    y += 12;
     const quint64 minutes = info.play_time_seconds / 60;
     const std::array<std::pair<QString, QString>, 3> stats{{
         {QStringLiteral("%1/%1").arg(info.achievement_count), tr("achievements")},
         {QString::number(info.points), tr("points")},
-        {tr("%1h %2m").arg(minutes / 60).arg(minutes % 60), tr("played")},
+        {minutes < 60 ? tr("%1m").arg(minutes) : tr("%1h %2m").arg(minutes / 60).arg(minutes % 60),
+         tr("played")},
     }};
-    constexpr qreal gap = 10;
-    const qreal box_width = (card.width() - 60 - 2 * gap) / 3;
-    QRectF box(card.left() + 30, y, box_width, 58);
-    for (const auto& [value, label] : stats) {
-        painter.fillRect(box, BoxRim);
-        painter.fillRect(box.adjusted(2, 2, -2, -2), Box);
-        painter.setFont(CardFont(font(), 19, true, 1));
-        painter.setPen(Yellow);
-        painter.drawText(box.adjusted(0, 7, 0, 0), Qt::AlignHCenter | Qt::AlignTop, value);
-        painter.setFont(CardFont(font(), 12, false));
-        painter.setPen(Lavender);
-        painter.drawText(box.adjusted(0, 0, 0, -8), Qt::AlignHCenter | Qt::AlignBottom, label);
-        box.translate(box_width + gap, 0);
+    constexpr qreal gap = 8;
+    QRectF box(left, y, (width - 2 * gap) / 3, 54);
+    const QFont value_font = TitleFont(18);
+    const QFont name_font = TextFont(12);
+    for (const auto& [value, name] : stats) {
+        DrawBox(painter, box, Card, CardLine, 1, 10);
+        DrawCenteredLine(painter, value_font, box.center().x(), box.top() + 7, accent,
+                         Shorten(value_font, value, box.width() - 8));
+        DrawCenteredLine(painter, name_font, box.center().x(),
+                         box.top() + 7 + LineHeight(value_font), TextSoft, name);
+        box.translate(box.width() + gap, 0);
     }
-    y = box.bottom() + 14;
+    y = box.bottom() + 12;
 
-    const QRectF bar(card.left() + 30, y, card.width() - 60, 12);
-    painter.fillRect(bar, Lavender);
-    painter.fillRect(bar.adjusted(2, 2, -2, -2), Mint);
-    y = bar.bottom() + 8;
+    DrawProgressBar(painter, QRectF(left, y, width, 12), 1);
+    y += 12 + 8;
 
-    draw_line(date, CardFont(font(), 13, false), Lavender);
-    painter.restore();
+    const QFont footer_font = TextFont(12);
+    const qreal date_width = TextWidth(footer_font, date);
+    DrawLine(painter, footer_font, {left, y}, TextSoft,
+             Shorten(footer_font, info.player, width - date_width - 12));
+    DrawLine(painter, footer_font, {left + width - date_width, y}, TextSoft, date);
 }

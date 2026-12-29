@@ -10,6 +10,9 @@ Icons are in `icons/<title ID>/<id>.png` (128x128) and have to be listed in `ach
 directory are used first. Without an icon, the icon of the game is shown. Locked achievements are
 shown in gray, so only the colored version is needed.
 
+Sounds for the popups can be put in `sounds`, which are then offered in the settings of the list in
+the game.
+
 Unlocked achievements are saved in `achievements/progress/<title ID>.json` in the user directory.
 
 ## Format
@@ -40,10 +43,13 @@ Unlocked achievements are saved in `achievements/progress/<title ID>.json` in th
 | `save_loaded` | Optional condition that tells a loaded save from empty data that already passes the guard, such as on the title screen. After a reset, an achievement can only unlock again once its condition was false in a loaded save. |
 | `variants` | Optional. Other game versions that have the same data at different addresses. The guard is tried without a shift first, then with the `addr_shift` of each variant. The shift is added to every address. |
 | `patches` | Optional, see below. Needs a `guard`. |
+| `subsets` | Optional. Extra sets that are counted and completed on their own, such as `[{"id": "bonus", "title": "Bonus"}]`. Each one has its own tab in the list. |
+| `subset` | Optional. The `id` of the subset that the achievement belongs to. Without it, it is part of the main set. |
 | `id` | Unique, and must never change, as saved progress refers to it. |
 | `hidden` | Optional. If `true`, the title and description are secret until the achievement is unlocked. |
 | `hold` | Optional, 3 by default. Number of consecutive checks the condition has to be true for. There are 10 checks per second. |
-| `progress` | Optional. Shown as `value / target` in the achievement list. |
+| `progress` | Optional. Shown as `value / target` in the achievement list, and for a moment in the game when it goes up. Targets above 20 are only shown in the game for every 5%. |
+| `challenge` | Optional condition that is true while an attempt is going on, such as a battle without items. The icon of the achievement is shown in the game in the meantime. It has no effect on unlocking. |
 
 A condition that is already true when a save is loaded unlocks the achievement.
 

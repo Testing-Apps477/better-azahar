@@ -234,7 +234,7 @@ void AchievementListDialog::Refresh() {
                                .arg(count)
                                .arg(unlocked_points)
                                .arg(total_points));
-    if (overview.completion_time) {
+    if (overview.completion_time && unlocked_count == count) {
         const auto date = QDateTime::fromSecsSinceEpoch(*overview.completion_time).date();
         summary_label->setText(
             tr("Set complete! You unlocked all %1 achievements and earned %2 points on %3.")
