@@ -8,6 +8,7 @@
 #include "common/settings.h"
 #include "core/core.h"
 #include "core/core_timing.h"
+#include "core/frontend/hotkey_filter.h"
 #include "core/hle/ipc_helpers.h"
 #include "core/hle/kernel/event.h"
 #include "core/hle/kernel/shared_memory.h"
@@ -89,14 +90,16 @@ void IR_RST::UpdateCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         system.Movie().HandleIrRst(state, c_stick_x, c_stick_y);
     } else {
-        const bool is_blocked = Input::is_console_input_blocked;
-        state.zl.Assign(!is_blocked && zl_button->GetStatus());
-        state.zr.Assign(!is_blocked && zr_button->GetStatus());
+        // Read before the filter, so that it can't miss a hotkey that is seen here
+        const bool is_zl_pressed = zl_button->GetStatus();
+        const bool is_zr_pressed = zr_button->GetStatus();
+        auto [c_stick_x_f, c_stick_y_f] = c_stick->GetStatus();
+        const auto filter = Input::GetHotkeyFilter().Update();
+        state.zl.Assign(filter.Button(Settings::NativeButton::ZL, is_zl_pressed));
+        state.zr.Assign(filter.Button(Settings::NativeButton::ZR, is_zr_pressed));
 
-        // Get current c-stick position and update c-stick direction
-        float c_stick_x_f, c_stick_y_f;
-        std::tie(c_stick_x_f, c_stick_y_f) = c_stick->GetStatus();
-        if (is_blocked) {
+        // Update c-stick direction
+        if (filter.IsAnalogBlocked(Settings::NativeAnalog::CStick)) {
             c_stick_x_f = 0.0f;
             c_stick_y_f = 0.0f;
         }

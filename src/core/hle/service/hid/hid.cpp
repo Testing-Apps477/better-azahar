@@ -3,6 +3,7 @@
 // Refer to the LICENSE.txt file included.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numeric>
 #include <boost/serialization/array.hpp>
@@ -12,6 +13,7 @@
 #include "common/logging/log.h"
 #include "core/3ds.h"
 #include "core/core.h"
+#include "core/frontend/hotkey_filter.h"
 #include "core/hle/ipc_helpers.h"
 #include "core/hle/kernel/event.h"
 #include "core/hle/kernel/handle_table.h"
@@ -202,33 +204,36 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         system.Movie().HandleTouchStatus(touch_entry);
     } else {
-        state.a.Assign(buttons[A - BUTTON_HID_BEGIN]->GetStatus());
-        state.b.Assign(buttons[B - BUTTON_HID_BEGIN]->GetStatus());
-        state.x.Assign(buttons[X - BUTTON_HID_BEGIN]->GetStatus());
-        state.y.Assign(buttons[Y - BUTTON_HID_BEGIN]->GetStatus());
-        state.right.Assign(buttons[Right - BUTTON_HID_BEGIN]->GetStatus());
-        state.left.Assign(buttons[Left - BUTTON_HID_BEGIN]->GetStatus());
-        state.up.Assign(buttons[Up - BUTTON_HID_BEGIN]->GetStatus());
-        state.down.Assign(buttons[Down - BUTTON_HID_BEGIN]->GetStatus());
-        state.l.Assign(buttons[L - BUTTON_HID_BEGIN]->GetStatus());
-        state.r.Assign(buttons[R - BUTTON_HID_BEGIN]->GetStatus());
-        state.start.Assign(buttons[Start - BUTTON_HID_BEGIN]->GetStatus());
-        state.select.Assign(buttons[Select - BUTTON_HID_BEGIN]->GetStatus());
-        state.debug.Assign(buttons[Debug - BUTTON_HID_BEGIN]->GetStatus());
-        state.gpio14.Assign(buttons[Gpio14 - BUTTON_HID_BEGIN]->GetStatus());
+        // Read before the filter, so that it can't miss a hotkey that is seen here
+        std::array<bool, Settings::NativeButton::NUM_BUTTONS_HID> pressed_buttons;
+        std::ranges::transform(buttons, pressed_buttons.begin(),
+                               [](const auto& button) { return button->GetStatus(); });
+        auto [circle_pad_x_f, circle_pad_y_f] = circle_pad->GetStatus();
+        const auto filter = Input::GetHotkeyFilter().Update();
+        const auto is_pressed = [&](int button) {
+            return filter.Button(button, pressed_buttons[button - BUTTON_HID_BEGIN]);
+        };
 
-        const bool is_blocked = Input::is_console_input_blocked;
-        if (is_blocked) {
-            state.hex = 0;
-        }
+        state.a.Assign(is_pressed(A));
+        state.b.Assign(is_pressed(B));
+        state.x.Assign(is_pressed(X));
+        state.y.Assign(is_pressed(Y));
+        state.right.Assign(is_pressed(Right));
+        state.left.Assign(is_pressed(Left));
+        state.up.Assign(is_pressed(Up));
+        state.down.Assign(is_pressed(Down));
+        state.l.Assign(is_pressed(L));
+        state.r.Assign(is_pressed(R));
+        state.start.Assign(is_pressed(Start));
+        state.select.Assign(is_pressed(Select));
+        state.debug.Assign(is_pressed(Debug));
+        state.gpio14.Assign(is_pressed(Gpio14));
 
         const InputOverride input = GetInputOverride();
         state.hex |= input.buttons;
 
         // Get current circle pad position and update circle pad direction
-        float circle_pad_x_f, circle_pad_y_f;
-        std::tie(circle_pad_x_f, circle_pad_y_f) = circle_pad->GetStatus();
-        if (is_blocked) {
+        if (filter.IsAnalogBlocked(Settings::NativeAnalog::CirclePad)) {
             circle_pad_x_f = 0.0f;
             circle_pad_y_f = 0.0f;
         }

@@ -9,6 +9,7 @@
 #include "citra_qt/uisettings.h"
 #include "common/param_package.h"
 #include "common/settings.h"
+#include "core/frontend/hotkey_filter.h"
 #include "input_common/main.h"
 
 HotkeyRegistry::HotkeyRegistry() = default;
@@ -53,6 +54,7 @@ void HotkeyRegistry::LoadControllerHotkeys() {
             UpdateControllerHotkey(name, hk);
         }
     }
+    Input::GetHotkeyFilter().Load(profile);
     buttonMonitor.setHotkeyButton(
         profile.hotkey_button.empty() || profile.hotkey_button == Common::ParamPackage{}.Serialize()
             ? nullptr

@@ -6,6 +6,7 @@ add_executable(tests
     core/achievements/achievements.cpp
     core/core_timing.cpp
     core/file_sys/path_parser.cpp
+    core/frontend/hotkey_filter.cpp
     core/hle/kernel/hle_ipc.cpp
     core/memory/memory.cpp
     core/memory/vm_manager.cpp

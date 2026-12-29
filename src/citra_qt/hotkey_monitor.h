@@ -6,7 +6,6 @@
 
 #include <map>
 #include <memory>
-#include <QElapsedTimer>
 #include <QString>
 #include "core/frontend/input.h"
 
@@ -24,8 +23,7 @@ public:
     void clear();
 
     /**
-     * Sets the button that has to be held for hotkeys of a single button to work. The emulated
-     * console does not see any buttons in the meantime.
+     * Sets the button that has to be held for hotkeys of a single button to work.
      */
     void setHotkeyButton(std::unique_ptr<Input::ButtonDevice> device);
 
@@ -34,17 +32,16 @@ private:
         Hotkey* hk = nullptr;
         /// The hotkey is being used
         bool is_active = false;
+        bool was_pressed = false;
         /// Was already pressed for something else, so it does not count until it is released
         bool is_ignored = false;
     };
 
     void checkAllButtons();
-    void blockConsole(bool is_held, bool just_held, bool any_pressed);
     static void trigger(Hotkey& hk);
 
     std::map<QString, ButtonState> m_buttons;
     std::unique_ptr<Input::ButtonDevice> m_hotkey_button;
     bool m_was_held = false;
-    QElapsedTimer m_held_time;
     QTimer* m_timer;
 };

@@ -1119,6 +1119,7 @@ void GMainWindow::OnInputProfileSwitched() {
     hotkey_registry.LoadControllerHotkeys();
     system.ReloadInputDevices();
     achievement_menu->ReloadButtons();
+    quick_menu->ReloadButtons();
     statusBar()->showMessage(
         tr("Controller profile: %1")
             .arg(QString::fromStdString(Settings::values.current_input_profile.name)),
