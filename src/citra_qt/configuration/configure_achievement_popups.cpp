@@ -22,9 +22,10 @@
 #include "citra_qt/uisettings.h"
 #include "citra_qt/util/dialog_fit.h"
 
-ConfigureAchievementPopups::ConfigureAchievementPopups(AchievementPopup& popup, QWidget* parent)
+ConfigureAchievementPopups::ConfigureAchievementPopups(AchievementPopup& popup,
+                                                       bool has_games_button, QWidget* parent)
     : QDialog(parent) {
-    setWindowTitle(tr("Achievement Popups"));
+    setWindowTitle(has_games_button ? tr("Achievement Settings") : tr("Achievement Popups"));
 
     auto* tabs = new QTabWidget(this);
     // Makes the window wide enough for all tabs
@@ -35,6 +36,15 @@ ConfigureAchievementPopups::ConfigureAchievementPopups(AchievementPopup& popup, 
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
+
+    if (has_games_button) {
+        auto* games_button =
+            buttons->addButton(tr("Game Achievements..."), QDialogButtonBox::ActionRole);
+        connect(games_button, &QPushButton::clicked, this, [this] {
+            emit GamesRequested();
+            close();
+        });
+    }
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(tabs);

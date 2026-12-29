@@ -112,30 +112,30 @@ void AchievementMenu::OpenWithoutGame(QWidget* target, GameProvider game_provide
     has_running_game = false;
     game_provider = std::move(game_provider_);
     game_loader = std::move(game_loader_);
-    FindGames();
-    const auto it = std::ranges::find(games, title_id, &AchievementGame::title_id);
-    if (it != games.end()) {
-        ShowGame(it - games.begin());
-    } else if (games.size() == 1) {
-        ShowGame(0);
-    } else {
-        current_game = 0;
-        ShowPage(Page::Games);
-    }
+    FindGames(title_id);
+    settings_origin = Page::Settings;
+    ShowPage(Page::Settings);
     Show(target);
 }
 
 void AchievementMenu::Show(QWidget* target) {
     is_open = true;
     closing_time.invalidate();
-    CreateDevices();
-    // Buttons that are still pressed from opening it do not count
-    held = ReadButtons();
-    repeated = NumButtons;
+    ReloadButtons();
     input_timer.start();
     qApp->installEventFilter(this);
     ShowOver(target);
     raise();
+}
+
+void AchievementMenu::ReloadButtons() {
+    if (!is_open) {
+        return;
+    }
+    CreateDevices();
+    // Buttons that are still pressed from opening the menu do not count
+    held = ReadButtons();
+    repeated = NumButtons;
 }
 
 void AchievementMenu::Close() {
@@ -348,7 +348,7 @@ void AchievementMenu::Press(Button button) {
         GoBack();
         break;
     case X:
-        if (page == Page::Achievements || page == Page::Games) {
+        if (page == Page::Achievements) {
             settings_origin = page;
             selected_entry = selected;
             ShowPage(Page::Settings);
@@ -396,28 +396,36 @@ void AchievementMenu::GoBack() {
     };
     switch (page) {
     case Page::Games:
-        Close();
+        settings_origin = Page::Settings;
+        ShowPage(Page::Settings);
         break;
     case Page::Achievements:
-        if (games.size() > 1) {
-            // Resets change what is shown there
-            FindGames();
-            ShowPage(Page::Games, current_game);
-        } else {
+        if (has_running_game || games.empty()) {
             Close();
+        } else {
+            // Resets change what is shown there
+            FindGames(games[current_game].title_id);
+            ShowPage(Page::Games, current_game);
         }
         break;
     case Page::Settings:
-        ShowPage(settings_origin, selected_entry);
+        if (settings_origin == Page::Settings) {
+            Close();
+        } else {
+            ShowPage(settings_origin, selected_entry);
+        }
         break;
     case Page::UnlockPopup:
-        ShowPage(Page::Settings, 0);
+        ShowPage(Page::Settings);
+        selected = find_row(tr("Achievement Unlocked"));
         break;
     case Page::SetPopup:
-        ShowPage(Page::Settings, 1);
+        ShowPage(Page::Settings);
+        selected = find_row(tr("Set Completed"));
         break;
     case Page::Trackers:
-        ShowPage(Page::Settings, 2);
+        ShowPage(Page::Settings);
+        selected = find_row(tr("Trackers"));
         break;
     case Page::SoundFiles:
         ShowPage(is_set_sound ? Page::SetPopup : Page::UnlockPopup);
@@ -428,9 +436,14 @@ void AchievementMenu::GoBack() {
 
 // Pages
 
-void AchievementMenu::FindGames() {
+void AchievementMenu::FindGames(quint64 title_id) {
     games = game_provider();
-    // Nothing is loaded until one is chosen
+    const auto it = std::ranges::find(games, title_id, &AchievementGame::title_id);
+    current_game = it == games.end() ? 0 : it - games.begin();
+    if (!games.empty()) {
+        // The previews show it
+        game_icon = game_loader(games[current_game].title_id);
+    }
     sets.clear();
     patches.clear();
     list_rows.clear();
@@ -681,7 +694,19 @@ std::vector<AchievementMenu::Row> AchievementMenu::MakeGameRows() {
 
 std::vector<AchievementMenu::Row> AchievementMenu::MakeSettingsRows() {
     auto& values = UISettings::values;
+    const bool is_first_page = settings_origin == Page::Settings;
     std::vector<Row> result;
+    if (is_first_page) {
+        result.push_back({
+            .label = tr("Game Achievements"),
+            .value = [this]() -> QString {
+                return QStringLiteral("%1  >").arg(
+                    games.size() == 1 ? tr("1 game") : tr("%1 games").arg(games.size()));
+            },
+            .confirm = [this] { ShowPage(Page::Games, current_game); },
+            .is_enabled = !games.empty(),
+        });
+    }
     result.push_back({.label = tr("Achievement Unlocked"), .value = Arrow, .confirm = [this] {
                           ShowPage(Page::UnlockPopup);
                       }});
@@ -738,7 +763,7 @@ std::vector<AchievementMenu::Row> AchievementMenu::MakeSettingsRows() {
             .ask_first = true,
         });
     }
-    if (settings_origin == Page::Games) {
+    if (is_first_page) {
         return result;
     }
     const bool has_unlocked = !unlocked.empty();
@@ -1213,9 +1238,7 @@ void AchievementMenu::PaintRows(QPainter& painter, const QRectF& screen) {
     QString hint = can_change ? tr("Left / Right: Change") : tr("A: Select");
     switch (page) {
     case Page::Games:
-        title = tr("Choose a Game");
-        hint = rows.empty() ? tr("There are no achievements yet.    X: Settings")
-                            : tr("A: Select    X: Settings");
+        title = tr("Game Achievements");
         break;
     case Page::Achievements:
         break;
