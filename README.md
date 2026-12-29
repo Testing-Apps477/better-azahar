@@ -22,6 +22,24 @@ This is a modified version of Azahar, and isn't made or supported by the Azahar 
 - **Updating:** *Help > Check for Updates* downloads and installs the newest release of this repository, then restarts Azahar. If a game is running, the update is installed when you close Azahar. Settings, saves and games are kept.
 - **Official Azahar releases:** *Help > Check for Official Azahar Release* only tells you whether there is one that this version doesn't include yet. It never installs it, because that would replace this version.
 
+## Quick menu and save states
+
+Press *F1* in a game to open the quick menu. It has the save states, achievements, graphics settings of the game, cheats, sound and speed, and is used with the buttons of the emulated 3DS, the arrow keys or the mouse. Until the game is closed, it opens where you left it.
+
+There are 999 save state slots. A game starts with its newest save state selected, but doesn't load it. Going to another slot shows its picture and time.
+
+| Hotkey | Default |
+| --- | --- |
+| Open Quick Menu | *F1* |
+| Save to Current Save State | *Ctrl+F1* |
+| Load Current Save State | *Ctrl+F2* |
+| Previous Save State | *Ctrl+F3* |
+| Next Save State | *Ctrl+F4* |
+
+Change them in *Emulation > Configure > General*, on the *Keyboard Hotkeys* and *Controller Hotkeys* tabs. *Emulation > Empty Save State Slots* shows how much space the save states of the game take and deletes them. It's also in the menu that opens when you right-click a game in the list.
+
+Save states keep working after an update, as long as both versions are based on the same official Azahar release. For that, changes in this repository must not change what is stored in a save state (the `serialize` functions).
+
 Every change to `master` is built, tested and published by `.github/workflows/release.yml`. Merge an official release into `master` to add it.
 
 Everything below is from the official project.

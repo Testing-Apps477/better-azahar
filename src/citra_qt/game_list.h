@@ -102,6 +102,7 @@ signals:
     void CreateShortcut(u64 program_id, const std::string& game_path,
                         GameListShortcutTarget target);
     void RemovePlayTimeRequested(u64 program_id);
+    void EmptySaveStatesRequested(u64 program_id, const QString& name);
     void OpenPerGameGeneralRequested(const QString file);
     void DumpRomFSRequested(QString game_path, u64 program_id);
     void OpenDirectory(const QString& directory);

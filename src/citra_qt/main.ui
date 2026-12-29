@@ -107,6 +107,7 @@
      <property name="title">
       <string>Save State</string>
      </property>
+     <addaction name="action_Save_to_Current_Slot"/>
      <addaction name="action_Save_to_Oldest_Slot"/>
      <addaction name="action_Quick_Save"/>
      <addaction name="separator"/>
@@ -115,9 +116,18 @@
      <property name="title">
       <string>Load State</string>
      </property>
+     <addaction name="action_Load_from_Current_Slot"/>
      <addaction name="action_Load_from_Newest_Slot"/>
      <addaction name="action_Quick_Load"/>
      <addaction name="separator"/>
+    </widget>
+    <widget class="QMenu" name="menu_State_Slot">
+     <property name="title">
+      <string>Save State Slot</string>
+     </property>
+     <addaction name="action_Previous_Slot"/>
+     <addaction name="action_Next_Slot"/>
+     <addaction name="action_Select_Slot"/>
     </widget>
     <addaction name="action_Pause"/>
     <addaction name="action_Stop"/>
@@ -125,10 +135,13 @@
     <addaction name="separator"/>
     <addaction name="menu_Load_State"/>
     <addaction name="menu_Save_State"/>
+    <addaction name="menu_State_Slot"/>
+    <addaction name="action_Empty_Save_States"/>
     <addaction name="separator"/>
     <addaction name="action_Configure"/>
     <addaction name="action_Configure_Current_Game"/>
     <addaction name="separator"/>
+    <addaction name="action_Quick_Menu"/>
     <addaction name="action_Achievements"/>
     <addaction name="action_Achievement_Window"/>
    </widget>
@@ -480,6 +493,41 @@
    </property>
    <property name="text">
     <string>Advance Frame</string>
+   </property>
+  </action>
+  <action name="action_Quick_Menu">
+   <property name="text">
+    <string>Quick Menu</string>
+   </property>
+  </action>
+  <action name="action_Save_to_Current_Slot">
+   <property name="text">
+    <string>Save to Current Slot</string>
+   </property>
+  </action>
+  <action name="action_Load_from_Current_Slot">
+   <property name="text">
+    <string>Load from Current Slot</string>
+   </property>
+  </action>
+  <action name="action_Previous_Slot">
+   <property name="text">
+    <string>Previous Slot</string>
+   </property>
+  </action>
+  <action name="action_Next_Slot">
+   <property name="text">
+    <string>Next Slot</string>
+   </property>
+  </action>
+  <action name="action_Select_Slot">
+   <property name="text">
+    <string>Select Other Slot...</string>
+   </property>
+  </action>
+  <action name="action_Empty_Save_States">
+   <property name="text">
+    <string>Empty Save State Slots...</string>
    </property>
   </action>
   <action name="action_Capture_Screenshot">

@@ -408,6 +408,12 @@ public:
         on_init_callback = init_callback;
     }
 
+    /// Fires the callback after a savestate was saved or loaded, on the emulation thread. Another
+    /// frame may not follow for a while, as this also happens while the emulation is paused.
+    void RegisterSaveStateCallback(std::function<void(bool is_saved, u32 slot)> callback) {
+        save_state_callback = std::move(callback);
+    }
+
     [[nodiscard]] bool HasMicPermission() {
         return !mic_permission_func || mic_permission_granted ||
                (mic_permission_granted = mic_permission_func());
@@ -611,6 +617,7 @@ private:
     bool mic_permission_granted = false;
 
     std::function<void(bool)> on_init_callback;
+    std::function<void(bool is_saved, u32 slot)> save_state_callback;
 
     boost::optional<Service::APT::DeliverArg> restore_deliver_arg;
     boost::optional<Service::APT::SysMenuArg> restore_sys_menu_arg;

@@ -44,6 +44,7 @@
 #include "core/file_sys/archive_source_sd_savedata.h"
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/fs/archive.h"
+#include "core/savestate.h"
 #include "qcursor.h"
 
 // On Mac OS X, the Return key does not trigger the activation signal for some reason. Fix it.
@@ -755,6 +756,17 @@ void GameList::AddGamePopup(QMenu& context_menu, const QString& path, const QStr
     QAction* uninstall_dlc = uninstall_menu->addAction(tr("DLC"));
 
     QAction* remove_play_time_data = context_menu.addAction(tr("Remove Play Time Data"));
+
+    // Programs without an ID share their savestates
+    const auto save_states =
+        program_id == 0 ? Core::SaveStateUsage{} : Core::GetSaveStateUsage(program_id);
+    QAction* empty_save_states = context_menu.addAction(
+        save_states.size == 0
+            ? tr("Empty Save State Slots (None Used)")
+            : tr("Empty Save State Slots (%1)...").arg(ReadableByteSize(save_states.size)));
+    empty_save_states->setEnabled(save_states.size != 0);
+    connect(empty_save_states, &QAction::triggered, this,
+            [this, program_id, name] { emit EmptySaveStatesRequested(program_id, name); });
 
 #if !defined(__APPLE__)
     QMenu* shortcut_menu = context_menu.addMenu(tr("Create Shortcut"));

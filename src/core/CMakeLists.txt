@@ -517,6 +517,10 @@ endif()
 
 create_target_directory_groups(citra_core)
 
+# Savestates store it, so that newer builds know whether they can load them
+set_source_files_properties(savestate.cpp PROPERTIES
+    COMPILE_DEFINITIONS "FORK_OFFICIAL_VERSION=\"${FORK_OFFICIAL_VERSION}\"")
+
 target_link_libraries(citra_core PUBLIC citra_common PRIVATE audio_core network video_core input_common)
 target_link_libraries(citra_core PRIVATE Boost::boost Boost::serialization Boost::iostreams httplib)
 target_link_libraries(citra_core PUBLIC dds-ktx PRIVATE cryptopp fmt json-headers lodepng open_source_archives)

@@ -84,6 +84,7 @@ public:
     void NotifySurfaceChanged(bool second) override;
 
     void SwapBuffers() override;
+    void TakeRequestedScreenshot() override;
     void TryPresent(int timeout_ms, bool is_secondary) override {}
 
 private:

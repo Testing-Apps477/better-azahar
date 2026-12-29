@@ -200,6 +200,16 @@ void RendererOpenGL::RenderScreenshot() {
     }
 }
 
+void RendererOpenGL::TakeRequestedScreenshot() {
+    if (IsScreenshotPending()) {
+        OpenGLState prev_state = OpenGLState::GetCurState();
+        state.Apply();
+        PrepareRendertarget();
+        RenderScreenshot();
+        prev_state.Apply();
+    }
+}
+
 void RendererOpenGL::PrepareRendertarget() {
     const auto& framebuffer_config = pica.regs.framebuffer_config;
     const auto& regs_lcd = pica.regs_lcd;
