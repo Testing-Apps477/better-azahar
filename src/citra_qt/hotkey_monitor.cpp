@@ -12,9 +12,6 @@
 #include "hotkey_monitor.h"
 #include "hotkeys.h"
 
-/// The console still gets a short press of the hotkey button, so that it can be used in games
-constexpr int BlockDelayMs = 80;
-
 ControllerHotkeyMonitor::ControllerHotkeyMonitor() {
     m_timer = new QTimer();
     QObject::connect(m_timer, &QTimer::timeout, [this]() { checkAllButtons(); });
@@ -44,7 +41,6 @@ void ControllerHotkeyMonitor::clear() {
 void ControllerHotkeyMonitor::setHotkeyButton(std::unique_ptr<Input::ButtonDevice> device) {
     m_hotkey_button = std::move(device);
     m_was_held = false;
-    Input::is_console_input_blocked = false;
 }
 
 void ControllerHotkeyMonitor::checkAllButtons() {
@@ -55,7 +51,6 @@ void ControllerHotkeyMonitor::checkAllButtons() {
     const bool just_held = is_held && !m_was_held;
     m_was_held = is_held;
 
-    bool any_pressed = false;
     std::vector<Hotkey*> pressed;
     std::vector<Hotkey*> released;
     for (auto& [name, state] : m_buttons) {
@@ -64,13 +59,14 @@ void ControllerHotkeyMonitor::checkAllButtons() {
                                 (!is_combination || state.hk->button_device2->GetStatus());
         const bool uses_hold = needs_hold && !is_combination;
         if (is_dialog_open || (uses_hold && just_held)) {
-            state.is_ignored = is_pressed;
+            // Unless both were pressed at once
+            state.is_ignored = is_pressed && (is_dialog_open || state.was_pressed);
         } else {
             state.is_ignored &= is_pressed;
         }
+        state.was_pressed = is_pressed;
 
         const bool counts = is_pressed && !state.is_ignored;
-        any_pressed |= counts && uses_hold;
         const bool is_active = counts && (is_held || !uses_hold);
         const bool was_active = std::exchange(state.is_active, is_active);
         if (is_active && !was_active) {
@@ -79,7 +75,6 @@ void ControllerHotkeyMonitor::checkAllButtons() {
             released.push_back(state.hk);
         }
     }
-    blockConsole(is_held, just_held, any_pressed);
 
     // Last, as these can open a dialog or load other hotkeys. The registry never deletes a hotkey.
     for (Hotkey* hk : released) {
@@ -89,18 +84,6 @@ void ControllerHotkeyMonitor::checkAllButtons() {
     }
     for (Hotkey* hk : pressed) {
         trigger(*hk);
-    }
-}
-
-void ControllerHotkeyMonitor::blockConsole(bool is_held, bool just_held, bool any_pressed) {
-    if (just_held) {
-        m_held_time.start();
-    }
-    if (is_held) {
-        Input::is_console_input_blocked = any_pressed || m_held_time.elapsed() >= BlockDelayMs;
-    } else {
-        // If the hotkey button is released first, this waits for the other one
-        Input::is_console_input_blocked = Input::is_console_input_blocked && any_pressed;
     }
 }
 

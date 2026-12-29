@@ -6,6 +6,7 @@
 #include "common/file_util.h"
 #include "common/settings.h"
 #include "core/core.h"
+#include "core/frontend/hotkey_filter.h"
 #include "core/frontend/input.h"
 #include "core/hle/applets/applet.h"
 #include "core/hle/applets/erreula.h"
@@ -1752,14 +1753,19 @@ void AppletManager::ButtonUpdateEvent(std::uintptr_t user_data, s64 cycles_late)
             input = hid->GetInputOverride();
         }
 
-        const bool is_blocked = Input::is_console_input_blocked;
-        const bool home_state = (!is_blocked && home_button->GetStatus()) || input.home;
+        // Read before the filter, so that it can't miss a hotkey that is seen here
+        const bool is_home_pressed = home_button->GetStatus();
+        const bool is_power_pressed = power_button->GetStatus();
+        const auto filter = Input::GetHotkeyFilter().Update();
+        const bool home_state =
+            filter.Button(Settings::NativeButton::Home, is_home_pressed) || input.home;
         if (home_state && !last_home_button_state) {
             SendNotification(Notification::HomeButtonSingle);
         }
         last_home_button_state = home_state;
 
-        const bool power_state = (!is_blocked && power_button->GetStatus()) || input.power;
+        const bool power_state =
+            filter.Button(Settings::NativeButton::Power, is_power_pressed) || input.power;
         if (power_state && !last_power_button_state) {
             SendNotificationToAll(Notification::PowerButtonClick);
         }

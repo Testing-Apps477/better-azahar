@@ -58,7 +58,7 @@ Hold the hotkey button and press another one for a hotkey. These are the default
 | *RT* | Toggle turbo mode |
 | *Start* | Stop emulation |
 
-The game doesn't see these buttons while *Back* is held. A quick press of *Back* on its own still goes to the game.
+The game doesn't see the buttons of a hotkey combination. It only sees *Back* if you press it quickly on its own. A combination of two buttons also works without the hotkey button, such as holding *L3* and pressing D-pad right.
 
 Every change to `master` is built, tested and published by `.github/workflows/release.yml`. Merge an official release into `master` to add it.
 

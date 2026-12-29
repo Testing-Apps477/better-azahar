@@ -34,12 +34,6 @@ public:
     virtual std::unique_ptr<InputDeviceType> Create(const Common::ParamPackage&) = 0;
 };
 
-/**
- * While this is set, the emulated console sees no button pressed, but the frontend can still read
- * all devices. Used while a controller is being used for hotkeys.
- */
-inline std::atomic<bool> is_console_input_blocked{false};
-
 namespace Impl {
 
 template <typename InputDeviceType>

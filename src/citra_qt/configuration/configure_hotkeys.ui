@@ -66,7 +66,7 @@
         <item row="1" column="0" colspan="3">
          <widget class="QLabel" name="labelHotkeyButtonInfo">
           <property name="text">
-           <string>Hold it on the controller and press one of the buttons below. The game doesn't see them in the meantime. A quick press of the hotkey button still goes to the game. Without a hotkey button, the buttons below work on their own.</string>
+           <string>Hold it on the controller and press one of the buttons below. It only goes to the game if you press it quickly on its own. Without a hotkey button, the buttons below work on their own. The game doesn't see the buttons of a combination.</string>
           </property>
           <property name="wordWrap">
            <bool>true</bool>
