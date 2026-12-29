@@ -20,6 +20,7 @@
 #include "citra_qt/achievement_sound.h"
 #include "citra_qt/configuration/configure_achievement_popups.h"
 #include "citra_qt/uisettings.h"
+#include "citra_qt/util/dialog_fit.h"
 
 ConfigureAchievementPopups::ConfigureAchievementPopups(AchievementPopup& popup, QWidget* parent)
     : QDialog(parent) {
@@ -38,6 +39,8 @@ ConfigureAchievementPopups::ConfigureAchievementPopups(AchievementPopup& popup, 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(tabs);
     layout->addWidget(buttons);
+    DialogFit::ScrollContents(this);
+    DialogFit::KeepOnScreen(this);
 }
 
 QWidget* ConfigureAchievementPopups::CreateUnlockTab(AchievementPopup& popup) {

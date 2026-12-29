@@ -3222,18 +3222,16 @@ void GMainWindow::OnConfigure() {
     connect(&configureDialog, &ConfigureDialog::LanguageChanged, this,
             &GMainWindow::OnLanguageChanged);
     auto old_theme = UISettings::values.theme;
-    const int old_input_profile_index = Settings::values.current_input_profile_index;
-    const auto old_input_profiles = Settings::values.input_profiles;
-    const auto old_touch_from_button_maps = Settings::values.touch_from_button_maps;
+    int old_input_profile_index = Settings::values.current_input_profile_index;
+    auto old_input_profiles = Settings::values.input_profiles;
+    auto old_touch_from_button_maps = Settings::values.touch_from_button_maps;
 #ifdef ENABLE_DISCORD_RPC
-    const bool old_discord_presence = UISettings::values.enable_discord_presence.GetValue();
+    bool old_discord_presence = UISettings::values.enable_discord_presence.GetValue();
 #endif
 #ifdef __unix__
-    const bool old_gamemode = Settings::values.enable_gamemode.GetValue();
+    bool old_gamemode = Settings::values.enable_gamemode.GetValue();
 #endif
-    auto result = configureDialog.exec();
-    game_list->SetDirectoryWatcherEnabled(true);
-    if (result == QDialog::Accepted) {
+    const auto apply = [&] {
         configureDialog.ApplyConfiguration();
         InitializeHotkeys();
         if (UISettings::values.theme != old_theme) {
@@ -3266,6 +3264,25 @@ void GMainWindow::OnConfigure() {
         UpdateSecondaryWindowVisibility();
         UpdateBootHomeMenuState();
         UpdateStatusButtons();
+
+        // Cancel only goes back to what was applied last
+        old_theme = UISettings::values.theme;
+        old_input_profile_index = Settings::values.current_input_profile_index;
+        old_input_profiles = Settings::values.input_profiles;
+        old_touch_from_button_maps = Settings::values.touch_from_button_maps;
+#ifdef ENABLE_DISCORD_RPC
+        old_discord_presence = UISettings::values.enable_discord_presence.GetValue();
+#endif
+#ifdef __unix__
+        old_gamemode = Settings::values.enable_gamemode.GetValue();
+#endif
+    };
+    connect(&configureDialog, &ConfigureDialog::ApplyRequested, this, apply);
+
+    const auto result = configureDialog.exec();
+    game_list->SetDirectoryWatcherEnabled(true);
+    if (result == QDialog::Accepted) {
+        apply();
     } else {
         Settings::values.input_profiles = old_input_profiles;
         Settings::values.touch_from_button_maps = old_touch_from_button_maps;

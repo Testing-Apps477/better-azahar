@@ -4,12 +4,14 @@
 
 #pragma once
 
+#include <map>
 #include <memory>
 #include <span>
 #include <QDialog>
 #include <QString>
 
 class HotkeyRegistry;
+class PageScrollArea;
 
 namespace Ui {
 class ConfigureDialog;
@@ -50,6 +52,8 @@ private slots:
 
 signals:
     void LanguageChanged(const QString& locale);
+    /// The settings should take effect, but the window stays open.
+    void ApplyRequested();
 
 private:
     void SetConfiguration();
@@ -76,4 +80,7 @@ private:
     std::unique_ptr<ConfigureStorage> storage_tab;
     std::unique_ptr<ConfigureWeb> web_tab;
     std::unique_ptr<ConfigureUi> ui_tab;
+
+    /// What is shown for each of the tabs above
+    std::map<QWidget*, PageScrollArea*> pages;
 };

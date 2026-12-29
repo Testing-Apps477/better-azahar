@@ -204,6 +204,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     util/achievement_icon.h
     util/clickable_label.cpp
     util/clickable_label.h
+    util/dialog_fit.cpp
+    util/dialog_fit.h
     util/graphics_device_info.cpp
     util/graphics_device_info.h
     util/sequence_dialog/sequence_dialog.cpp

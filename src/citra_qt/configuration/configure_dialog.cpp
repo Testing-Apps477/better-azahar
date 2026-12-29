@@ -4,6 +4,7 @@
 
 #include <map>
 #include <QListWidgetItem>
+#include <QPushButton>
 #include "citra_qt/configuration/configure_audio.h"
 #include "citra_qt/configuration/configure_camera.h"
 #include "citra_qt/configuration/configure_debug.h"
@@ -20,6 +21,7 @@
 #include "citra_qt/configuration/configure_system.h"
 #include "citra_qt/configuration/configure_ui.h"
 #include "citra_qt/hotkeys.h"
+#include "citra_qt/util/dialog_fit.h"
 #include "common/settings.h"
 #include "core/core.h"
 #include "ui_configure.h"
@@ -47,20 +49,15 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Cor
 
     ui->setupUi(this);
 
-    ui->tabWidget->addTab(general_tab.get(), tr("General"));
-    ui->tabWidget->addTab(system_tab.get(), tr("System"));
-    ui->tabWidget->addTab(input_tab.get(), tr("Input"));
-    ui->tabWidget->addTab(hotkeys_controller_tab.get(), tr("Controller Hotkeys"));
-    ui->tabWidget->addTab(hotkeys_tab.get(), tr("Keyboard Hotkeys"));
-    ui->tabWidget->addTab(graphics_tab.get(), tr("Graphics"));
-    ui->tabWidget->addTab(enhancements_tab.get(), tr("Enhancements"));
-    ui->tabWidget->addTab(layout_tab.get(), tr("Layout"));
-    ui->tabWidget->addTab(audio_tab.get(), tr("Audio"));
-    ui->tabWidget->addTab(camera_tab.get(), tr("Camera"));
-    ui->tabWidget->addTab(debug_tab.get(), tr("Debug"));
-    ui->tabWidget->addTab(storage_tab.get(), tr("Storage"));
-    ui->tabWidget->addTab(web_tab.get(), tr("Network"));
-    ui->tabWidget->addTab(ui_tab.get(), tr("UI"));
+    // Lets the window be smaller than its largest page
+    for (QWidget* tab : std::initializer_list<QWidget*>{
+             general_tab.get(), system_tab.get(), input_tab.get(), hotkeys_tab.get(),
+             hotkeys_controller_tab.get(), graphics_tab.get(), enhancements_tab.get(),
+             layout_tab.get(), audio_tab.get(), camera_tab.get(), debug_tab.get(),
+             storage_tab.get(), web_tab.get(), ui_tab.get()}) {
+        pages.emplace(tab, new PageScrollArea(tab, this));
+        ui->tabWidget->addTab(pages.at(tab), QString{});
+    }
 
     hotkeys_tab->Populate(registry);
     hotkeys_controller_tab->Populate(registry);
@@ -70,7 +67,11 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Cor
     connect(ui->selectorList, &QListWidget::itemSelectionChanged, this,
             &ConfigureDialog::UpdateVisibleTabs);
 
-    adjustSize();
+    connect(ui->buttonBox->button(QDialogButtonBox::Apply), &QPushButton::clicked, this,
+            &ConfigureDialog::ApplyRequested);
+
+    // With all pages in it, so that the size fits each of them if the screen is large enough
+    DialogFit::KeepOnScreen(this);
     ui->selectorList->setCurrentRow(0);
 
     // Set up used key list synchronisation
@@ -203,5 +204,5 @@ void ConfigureDialog::UpdateVisibleTabs() {
     const QList<QWidget*> tabs = qvariant_cast<QList<QWidget*>>(items[0]->data(Qt::UserRole));
 
     for (const auto tab : tabs)
-        ui->tabWidget->addTab(tab, widgets.at(tab));
+        ui->tabWidget->addTab(pages.at(tab), widgets.at(tab));
 }

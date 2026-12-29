@@ -58,6 +58,7 @@ private:
     void HandleAcceptedEvent();
 
     void HandleApplyButtonClicked();
+    bool IsCheatTabSelected() const;
 
     std::unique_ptr<Ui::ConfigurePerGame> ui;
     std::string filename;

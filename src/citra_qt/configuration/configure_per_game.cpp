@@ -22,6 +22,7 @@
 #include "citra_qt/configuration/configure_layout.h"
 #include "citra_qt/configuration/configure_per_game.h"
 #include "citra_qt/configuration/configure_system.h"
+#include "citra_qt/util/dialog_fit.h"
 #include "citra_qt/util/util.h"
 #include "common/file_util.h"
 #include "core/core.h"
@@ -51,14 +52,14 @@ ConfigurePerGame::ConfigurePerGame(QWidget* parent, u64 title_id_, const QString
 
     ui->setupUi(this);
 
-    ui->tabWidget->addTab(general_tab.get(), tr("General"));
-    ui->tabWidget->addTab(system_tab.get(), tr("System"));
-    ui->tabWidget->addTab(enhancements_tab.get(), tr("Enhancements"));
-    ui->tabWidget->addTab(layout_tab.get(), tr("Layout"));
-    ui->tabWidget->addTab(graphics_tab.get(), tr("Graphics"));
-    ui->tabWidget->addTab(audio_tab.get(), tr("Audio"));
-    ui->tabWidget->addTab(debug_tab.get(), tr("Debug"));
-    ui->tabWidget->addTab(cheat_tab.get(), tr("Cheats"));
+    ui->tabWidget->addTab(new PageScrollArea(general_tab.get(), this), tr("General"));
+    ui->tabWidget->addTab(new PageScrollArea(system_tab.get(), this), tr("System"));
+    ui->tabWidget->addTab(new PageScrollArea(enhancements_tab.get(), this), tr("Enhancements"));
+    ui->tabWidget->addTab(new PageScrollArea(layout_tab.get(), this), tr("Layout"));
+    ui->tabWidget->addTab(new PageScrollArea(graphics_tab.get(), this), tr("Graphics"));
+    ui->tabWidget->addTab(new PageScrollArea(audio_tab.get(), this), tr("Audio"));
+    ui->tabWidget->addTab(new PageScrollArea(debug_tab.get(), this), tr("Debug"));
+    ui->tabWidget->addTab(new PageScrollArea(cheat_tab.get(), this), tr("Cheats"));
 
     setFocusPolicy(Qt::ClickFocus);
     setWindowTitle(tr("Properties"));
@@ -79,6 +80,7 @@ ConfigurePerGame::ConfigurePerGame(QWidget* parent, u64 title_id_, const QString
             &ConfigurePerGame::HandleAcceptedEvent);
 
     LoadConfiguration();
+    DialogFit::KeepOnScreen(this);
 }
 
 ConfigurePerGame::~ConfigurePerGame() = default;
@@ -100,8 +102,12 @@ void ConfigurePerGame::ResetDefaults() {
     close();
 }
 
+bool ConfigurePerGame::IsCheatTabSelected() const {
+    return ui->tabWidget->currentWidget()->isAncestorOf(cheat_tab.get());
+}
+
 void ConfigurePerGame::HandleAcceptedEvent() {
-    if (ui->tabWidget->currentWidget() == cheat_tab.get()) {
+    if (IsCheatTabSelected()) {
         cheat_tab->ApplyConfiguration();
     }
     accept();
@@ -136,7 +142,7 @@ void ConfigurePerGame::RetranslateUI() {
 
 void ConfigurePerGame::HandleApplyButtonClicked() {
     ApplyConfiguration();
-    if (ui->tabWidget->currentWidget() == cheat_tab.get()) {
+    if (IsCheatTabSelected()) {
         cheat_tab->ApplyConfiguration();
     }
 }

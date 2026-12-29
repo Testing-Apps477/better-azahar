@@ -11,6 +11,7 @@
 #include <QTimer>
 #include "citra_qt/configuration/configure_touch_from_button.h"
 #include "citra_qt/configuration/configure_touch_widget.h"
+#include "citra_qt/util/dialog_fit.h"
 #include "common/param_package.h"
 #include "core/3ds.h"
 #include "input_common/main.h"
@@ -83,6 +84,7 @@ ConfigureTouchFromButton::ConfigureTouchFromButton(
     SetConfiguration();
     UpdateUiDisplay();
     ConnectEvents();
+    DialogFit::KeepOnScreen(this);
 }
 
 ConfigureTouchFromButton::~ConfigureTouchFromButton() = default;
