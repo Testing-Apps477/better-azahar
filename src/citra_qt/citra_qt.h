@@ -25,6 +25,7 @@
 #include "citra_qt/compatibility_list.h"
 #include "citra_qt/hotkeys.h"
 #include "citra_qt/notification_led.h"
+#include "citra_qt/quick_menu.h"
 #include "citra_qt/user_data_migration.h"
 #include "core/core.h"
 #include "core/savestate.h"
@@ -71,6 +72,7 @@ class QProgressBar;
 class QPushButton;
 class QSlider;
 class RegistersWidget;
+class StateSlotPopup;
 class WaitTreeWidget;
 
 namespace Camera {
@@ -177,6 +179,9 @@ signals:
      */
     void EmulationStopping();
 
+    /// Signal that is emitted on the emulation thread after a savestate was saved or loaded.
+    void SaveStateFinished(bool is_saved, u32 slot);
+
 #ifdef ENABLE_SURFACE_VIEWER
     /// Signal that is emitted when emulation starts, stops, pauses or resumes.
     void EmulationPauseStateChanged(bool running, bool paused);
@@ -244,6 +249,13 @@ private:
     void UpdateRecentFiles();
 
     void UpdateSaveStates();
+    StateSlotInfo GetStateSlotInfo(u32 slot) const;
+    void SaveStateToSlot(u32 slot);
+    void LoadStateFromSlot(u32 slot);
+    /// Stores the picture of a slot. Called on the emulation thread.
+    void SaveStatePicture(u32 slot);
+    void InitializeQuickMenu();
+    void OpenQuickMenu();
 
     /**
      * If the emulation is running,
@@ -281,6 +293,12 @@ private slots:
     void OnStopGame();
     void OnSaveState();
     void OnLoadState();
+    void OnSelectStateSlot(u32 slot);
+    void OnChooseStateSlot();
+    void OnSaveStateFinished(bool is_saved, u32 slot);
+    void OnEmptySaveStates(u64 program_id, const QString& name);
+    void OnQuickMenu();
+    void OnQuickMenuClosed(QuickMenu::Action action);
     /// Called whenever a user selects a game in the game list widget.
     void OnGameListLoadFile(QString game_path);
     void OnGameListOpenFolder(u64 program_id, GameListOpenTarget target);
@@ -442,6 +460,14 @@ private:
     /// Whether the menu paused the game, and has to continue it.
     bool achievement_menu_paused = false;
     QPointer<AchievementListDialog> achievement_list;
+
+    QuickMenu* quick_menu = nullptr;
+    StateSlotPopup* state_slot_popup = nullptr;
+    /// Whether the achievements were opened from the quick menu, and go back to it.
+    bool returns_to_quick_menu = false;
+    /// Whether the quick menu was closed while it showed the achievements.
+    bool quick_menu_shows_achievements = false;
+
     /// The game whose achievements are shown, running or not, and its icon.
     u64 achievement_title_id = 0;
     QPixmap achievement_game_icon;
@@ -450,6 +476,8 @@ private:
     // isn't created before the check is performed
     UserDataMigrator user_data_migrator;
     std::unique_ptr<QtConfig> config;
+    /// The settings of the running game.
+    std::unique_ptr<QtConfig> game_config;
 
     // Hotkeys
     bool turbo_mode_active = false;
@@ -516,7 +544,8 @@ private:
     u32 oldest_slot;
     u64 oldest_slot_time;
     u32 newest_slot;
-    u64 newest_slot_time;
+    /// The slot that the hotkeys and the quick menu use.
+    u32 selected_slot = 1;
 
     // Secondary window actions
     QAction* action_secondary_fullscreen;

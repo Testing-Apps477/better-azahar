@@ -1192,6 +1192,13 @@ void RendererVulkan::RenderScreenshot() {
     settings.screenshot_complete_callback(false);
 }
 
+void RendererVulkan::TakeRequestedScreenshot() {
+    if (IsScreenshotPending()) {
+        PrepareRendertarget();
+        RenderScreenshot();
+    }
+}
+
 void RendererVulkan::RenderScreenshotWithStagingCopy() {
     const vk::Device device = instance.GetDevice();
 

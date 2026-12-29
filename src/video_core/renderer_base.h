@@ -115,6 +115,10 @@ public:
     void RequestScreenshot(void* data, std::function<void(bool)> callback,
                            const Layout::FramebufferLayout& layout);
 
+    /// Takes the requested screenshot of the current frame right away, instead of with the next
+    /// one. Has to be called on the emulation thread. Not all renderers can take screenshots.
+    virtual void TakeRequestedScreenshot() {}
+
 protected:
     /// Waits until the GPU is at most one game frame behind the emulation.
     /// Called on VBlanks where the guest application submits a frame.

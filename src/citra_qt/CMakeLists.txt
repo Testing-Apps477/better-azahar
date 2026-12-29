@@ -193,7 +193,11 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     precompiled_headers.h
     qt_image_interface.cpp
     qt_image_interface.h
+    quick_menu.cpp
+    quick_menu.h
     setting_qkeys.h
+    state_slot_popup.cpp
+    state_slot_popup.h
     uisettings.cpp
     uisettings.h
     user_data_migration.cpp

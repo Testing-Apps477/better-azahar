@@ -54,6 +54,7 @@ public:
     }
 
     void SwapBuffers() override;
+    void TakeRequestedScreenshot() override;
     void TryPresent(int timeout_ms, bool is_secondary) override;
     void PrepareVideoDumping() override;
     void CleanupVideoDumping() override;

@@ -2,10 +2,15 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
+#include <array>
+#include <charconv>
 #include <chrono>
 #include <cstring>
 #include <istream>
+#include <set>
 #include <sstream>
+#include <string_view>
 #include <cryptopp/hex.h>
 #include <fmt/ranges.h>
 #include "common/archives.h"
@@ -40,15 +45,44 @@ static_assert(sizeof(CSTHeader) == 256, "CSTHeader should be 256 bytes");
 
 constexpr std::array<u8, 4> header_magic_bytes{{'C', 'S', 'T', 0x1B}};
 
-static std::string GetSaveStatePath(u64 program_id, u64 movie_id, u32 slot) {
+// Only changes when the project moves on to another official version, as savestates of one version
+// do not work in another. All builds that are based on the same one can load each other's.
+static std::string GetCompatibleVersion() {
+#ifdef FORK_OFFICIAL_VERSION
+    if (constexpr std::string_view version = FORK_OFFICIAL_VERSION; !version.empty()) {
+        return std::string{version};
+    }
+#endif
+    return Common::g_build_version;
+}
+
+// The first builds of this fork did not store which version they are based on, and named themselves
+// after their commit. All of them have the format of this official version.
+static bool IsFromEarlyForkBuild(const std::string& build_name, const std::string& build_version) {
+    constexpr std::string_view EarlyVersion = "2128.0-alpha1";
+    constexpr std::size_t CommitLength = 7;
+    return GetCompatibleVersion() == EarlyVersion && build_version.empty() &&
+           build_name.size() == CommitLength &&
+           build_name.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+static std::string GetSaveStatePathWithoutExtension(u64 program_id, u64 movie_id, u32 slot) {
     if (movie_id) {
-        return fmt::format("{}{:016X}.movie{:016X}.{:02d}.cst",
+        return fmt::format("{}{:016X}.movie{:016X}.{:02d}",
                            FileUtil::GetUserPath(FileUtil::UserPath::StatesDir), program_id,
                            movie_id, slot);
     } else {
-        return fmt::format("{}{:016X}.{:02d}.cst",
-                           FileUtil::GetUserPath(FileUtil::UserPath::StatesDir), program_id, slot);
+        return fmt::format("{}{:016X}.{:02d}", FileUtil::GetUserPath(FileUtil::UserPath::StatesDir),
+                           program_id, slot);
     }
+}
+
+static std::string GetSaveStatePath(u64 program_id, u64 movie_id, u32 slot) {
+    return GetSaveStatePathWithoutExtension(program_id, movie_id, slot) + ".cst";
+}
+
+std::string GetSaveStatePicturePath(u64 program_id, u64 movie_id, u32 slot) {
+    return GetSaveStatePathWithoutExtension(program_id, movie_id, slot) + ".png";
 }
 
 static bool ValidateSaveState(const CSTHeader& header, SaveStateInfo& info, u64 program_id,
@@ -76,46 +110,102 @@ static bool ValidateSaveState(const CSTHeader& header, SaveStateInfo& info, u64 
         info.build_name = build_name;
         info.build_version = build_version;
 
-        info.status = Common::g_build_version == info.build_version
+        info.status = GetCompatibleVersion() == info.build_version ||
+                              IsFromEarlyForkBuild(info.build_name, info.build_version)
                           ? SaveStateInfo::ValidationStatus::RevisionMismatch
                           : SaveStateInfo::ValidationStatus::BuildMismatch;
     }
     return true;
 }
 
-std::vector<SaveStateInfo> ListSaveStates(u64 program_id, u64 movie_id) {
+/// Calls the function with the name and size of all files that belong to savestates of the program.
+static void ForEachSaveStateFile(u64 program_id, const auto& function) {
+    const std::string& directory = FileUtil::GetUserPath(FileUtil::UserPath::StatesDir);
+    const std::string prefix = fmt::format("{:016X}.", program_id);
+    FileUtil::FSTEntry entries;
+    FileUtil::ScanDirectoryTree(directory, entries);
+    for (const auto& entry : entries.children) {
+        const std::string& name = entry.virtualName;
+        if (!entry.isDirectory && name.starts_with(prefix) &&
+            (name.ends_with(".cst") || name.ends_with(".png"))) {
+            function(name, entry.size);
+        }
+    }
+}
+
+std::vector<SaveStateInfo> ListSaveStates(u64 program_id, u64 movie_id, u32 max_slot) {
+    // There can be many slots, so only the files that exist are looked at
+    const std::string first_path = GetSaveStatePathWithoutExtension(program_id, movie_id, 0);
+    const std::string prefix{
+        FileUtil::GetFilename(first_path.substr(0, first_path.rfind('.') + 1))};
+    std::set<u32> slots;
+    ForEachSaveStateFile(program_id, [&](std::string_view name, u64) {
+        if (!name.starts_with(prefix) || !name.ends_with(".cst")) {
+            return;
+        }
+        const std::string_view number =
+            name.substr(prefix.size(), name.size() - prefix.size() - std::strlen(".cst"));
+        u32 slot{};
+        const auto [end, error] =
+            std::from_chars(number.data(), number.data() + number.size(), slot);
+        if (error == std::errc{} && end == number.data() + number.size() && slot <= max_slot &&
+            number == fmt::format("{:02d}", slot)) {
+            slots.insert(slot);
+        }
+    });
+
     std::vector<SaveStateInfo> result;
-    result.reserve(SaveStateSlotCount);
-    for (u32 slot = 0; slot <= SaveStateSlotCount; ++slot) {
-        const auto path = GetSaveStatePath(program_id, movie_id, slot);
-        if (!FileUtil::Exists(path)) {
-            continue;
+    result.reserve(slots.size());
+    for (const u32 slot : slots) {
+        SaveStateInfo info = GetSaveStateInfo(program_id, movie_id, slot);
+        if (info.slot == slot) {
+            result.emplace_back(std::move(info));
         }
-
-        SaveStateInfo info;
-        info.slot = slot;
-
-        FileUtil::IOFile file(path, "rb");
-        if (!file) {
-            LOG_ERROR(Core, "Could not open file {}", path);
-            continue;
-        }
-        CSTHeader header;
-        if (file.GetSize() < sizeof(header)) {
-            LOG_ERROR(Core, "File too small {}", path);
-            continue;
-        }
-        if (file.ReadBytes(&header, sizeof(header)) != sizeof(header)) {
-            LOG_ERROR(Core, "Could not read from file {}", path);
-            continue;
-        }
-        if (!ValidateSaveState(header, info, program_id, movie_id)) {
-            continue;
-        }
-
-        result.emplace_back(std::move(info));
     }
     return result;
+}
+
+u32 GetLatestSaveStateSlot(const std::vector<SaveStateInfo>& savestates) {
+    u32 latest = 1;
+    u64 latest_time = 0;
+    for (const auto& savestate : savestates) {
+        // The higher slot wins if two have the same time
+        if (savestate.slot != 0 && savestate.time >= latest_time) {
+            latest = savestate.slot;
+            latest_time = savestate.time;
+        }
+    }
+    return latest;
+}
+
+u32 GetNextSaveStateSlot(u32 slot) {
+    return slot >= MaxSaveStateSlot ? 1 : slot + 1;
+}
+
+u32 GetPreviousSaveStateSlot(u32 slot, const std::vector<SaveStateInfo>& savestates) {
+    if (slot > 1) {
+        return slot - 1;
+    }
+    const bool is_used = !savestates.empty() && savestates.back().slot > 1;
+    return is_used ? savestates.back().slot : MaxSaveStateSlot;
+}
+
+SaveStateUsage GetSaveStateUsage(u64 program_id) {
+    SaveStateUsage usage;
+    ForEachSaveStateFile(program_id, [&](std::string_view name, u64 size) {
+        usage.size += size;
+        usage.count += name.ends_with(".cst") ? 1 : 0;
+    });
+    return usage;
+}
+
+bool DeleteSaveStates(u64 program_id) {
+    bool is_successful = true;
+    ForEachSaveStateFile(program_id, [&](const std::string& name, u64) {
+        is_successful &=
+            FileUtil::Delete(FileUtil::GetUserPath(FileUtil::UserPath::StatesDir) + name);
+    });
+    return is_successful;
 }
 
 SaveStateInfo GetSaveStateInfo(u64 program_id, u64 movie_id, u32 slot) {
@@ -147,6 +237,26 @@ SaveStateInfo GetSaveStateInfo(u64 program_id, u64 movie_id, u32 slot) {
     return info;
 }
 
+static CSTHeader MakeHeader(u64 title_id) {
+    CSTHeader header{};
+    header.filetype = header_magic_bytes;
+    header.program_id = title_id;
+    std::string rev_bytes;
+    CryptoPP::StringSource ss(Common::g_scm_rev, true,
+                              new CryptoPP::HexDecoder(new CryptoPP::StringSink(rev_bytes)));
+    std::memcpy(header.revision.data(), rev_bytes.data(),
+                std::min(rev_bytes.size(), sizeof(header.revision)));
+    header.time = std::chrono::duration_cast<std::chrono::seconds>(
+                      std::chrono::system_clock::now().time_since_epoch())
+                      .count();
+    const auto copy_text = [](std::array<u8, 20>& target, const std::string& text) {
+        std::memcpy(target.data(), text.data(), std::min(text.size(), target.size() - 1));
+    };
+    copy_text(header.build_name, Common::g_build_fullname);
+    copy_text(header.build_version, GetCompatibleVersion());
+    return header;
+}
+
 void System::SaveState(u32 slot) const {
     if (app_loader) {
         if (!app_loader->SupportsSaveStates()) {
@@ -175,21 +285,7 @@ void System::SaveState(u32 slot) const {
         throw std::runtime_error("Could not open file " + path);
     }
 
-    CSTHeader header{};
-    header.filetype = header_magic_bytes;
-    header.program_id = title_id;
-    std::string rev_bytes;
-    CryptoPP::StringSource ss(Common::g_scm_rev, true,
-                              new CryptoPP::HexDecoder(new CryptoPP::StringSink(rev_bytes)));
-    std::memcpy(header.revision.data(), rev_bytes.data(), sizeof(header.revision));
-    header.time = std::chrono::duration_cast<std::chrono::seconds>(
-                      std::chrono::system_clock::now().time_since_epoch())
-                      .count();
-    const std::string build_fullname = Common::g_build_fullname;
-    std::memset(header.build_name.data(), 0, sizeof(header.build_name));
-    std::memcpy(header.build_name.data(), build_fullname.c_str(),
-                std::min(build_fullname.length(), sizeof(header.build_name) - 1));
-
+    const CSTHeader header = MakeHeader(title_id);
     if (file.WriteBytes(&header, sizeof(header)) != sizeof(header) ||
         file.WriteBytes(buffer.data(), buffer.size()) != buffer.size()) {
         throw std::runtime_error("Could not write to file " + path);
@@ -257,26 +353,7 @@ std::vector<u8> System::SaveStateBuffer() const {
     const auto data = std::span<const u8>{reinterpret_cast<const u8*>(str.data()), str.size()};
     auto buffer = Common::Compression::CompressDataZSTDDefault(data);
 
-    CSTHeader header{};
-    header.filetype = header_magic_bytes;
-    header.program_id = title_id;
-    std::string rev_bytes;
-    CryptoPP::StringSource ss(Common::g_scm_rev, true,
-                              new CryptoPP::HexDecoder(new CryptoPP::StringSink(rev_bytes)));
-    std::memcpy(header.revision.data(), rev_bytes.data(), sizeof(header.revision));
-    header.time = std::chrono::duration_cast<std::chrono::seconds>(
-                      std::chrono::system_clock::now().time_since_epoch())
-                      .count();
-    const std::string build_fullname = Common::g_build_fullname;
-    std::memset(header.build_name.data(), 0, sizeof(header.build_name));
-    std::memcpy(header.build_name.data(), build_fullname.c_str(),
-                std::min(build_fullname.length(), sizeof(header.build_name) - 1));
-
-    const std::string build_version = Common::g_build_version;
-    std::memset(header.build_version.data(), 0, sizeof(header.build_version));
-    std::memcpy(header.build_version.data(), build_version.c_str(),
-                std::min(build_version.length(), sizeof(header.build_version) - 1));
-
+    const CSTHeader header = MakeHeader(title_id);
     std::vector<u8> result((u8*)&header, (u8*)&header + sizeof(header));
     std::copy(buffer.begin(), buffer.end(), std::back_inserter(result));
 

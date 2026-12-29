@@ -215,6 +215,9 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
         try {
             System::LoadState(slot);
             LOG_INFO(Core, "Load completed");
+            if (save_state_callback) {
+                save_state_callback(false, slot);
+            }
         } catch (const std::exception& e) {
             LOG_ERROR(Core, "Error loading: {}", e.what());
             status_details = e.what();
@@ -230,6 +233,9 @@ System::ResultStatus System::RunLoop(bool tight_loop) {
         try {
             System::SaveState(slot);
             LOG_INFO(Core, "Save completed");
+            if (save_state_callback) {
+                save_state_callback(true, slot);
+            }
         } catch (const std::exception& e) {
             LOG_ERROR(Core, "Error saving: {}", e.what());
             status_details = e.what();

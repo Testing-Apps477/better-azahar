@@ -88,6 +88,7 @@
 #include "citra_qt/multiplayer/state.h"
 #include "citra_qt/qt_image_interface.h"
 #include "citra_qt/qt_swizzle.h"
+#include "citra_qt/state_slot_popup.h"
 #include "citra_qt/uisettings.h"
 #include "common/play_time_manager.h"
 #ifdef ENABLE_QT_UPDATE_CHECKER
@@ -745,6 +746,7 @@ void GMainWindow::InitializeWidgets() {
     });
 
     InitializeAchievements();
+    InitializeQuickMenu();
 
     statusBar()->setVisible(true);
 
@@ -891,9 +893,7 @@ void GMainWindow::InitializeSaveStateMenuActions() {
 
     connect(ui->action_Load_from_Newest_Slot, &QAction::triggered, this, [this] {
         UpdateSaveStates();
-        if (newest_slot != 0) {
-            actions_load_state[newest_slot]->trigger();
-        }
+        LoadStateFromSlot(newest_slot);
     });
     connect(ui->action_Save_to_Oldest_Slot, &QAction::triggered, this, [this] {
         UpdateSaveStates();
@@ -909,6 +909,38 @@ void GMainWindow::InitializeSaveStateMenuActions() {
         UpdateSaveStates();
         actions_load_state[0]->trigger();
     });
+
+    connect(ui->action_Save_to_Current_Slot, &QAction::triggered, this,
+            [this] { SaveStateToSlot(selected_slot); });
+    connect(ui->action_Load_from_Current_Slot, &QAction::triggered, this,
+            [this] { LoadStateFromSlot(selected_slot); });
+    connect(ui->action_Next_Slot, &QAction::triggered, this,
+            [this] { OnSelectStateSlot(Core::GetNextSaveStateSlot(selected_slot)); });
+    connect(ui->action_Previous_Slot, &QAction::triggered, this, [this] {
+        OnSelectStateSlot(Core::GetPreviousSaveStateSlot(
+            selected_slot, Core::ListSaveStates(game_title_id, movie.GetCurrentMovieID(),
+                                                Core::MaxSaveStateSlot)));
+    });
+    connect(ui->action_Select_Slot, &QAction::triggered, this, &GMainWindow::OnChooseStateSlot);
+    connect(ui->action_Empty_Save_States, &QAction::triggered, this,
+            [this] { OnEmptySaveStates(game_title_id, game_title); });
+    connect(ui->menu_Emulation, &QMenu::aboutToShow, this, [this] {
+        const auto usage =
+            emulation_running ? Core::GetSaveStateUsage(game_title_id) : Core::SaveStateUsage{};
+        ui->action_Empty_Save_States->setEnabled(usage.size != 0);
+        ui->action_Empty_Save_States->setText(
+            usage.size == 0
+                ? tr("Empty Save State Slots")
+                : tr("Empty Save State Slots (%1)...").arg(ReadableByteSize(usage.size)));
+    });
+    system.RegisterSaveStateCallback([this](bool is_saved, u32 slot) {
+        if (is_saved) {
+            SaveStatePicture(slot);
+        }
+        emit SaveStateFinished(is_saved, slot);
+    });
+    connect(this, &GMainWindow::SaveStateFinished, this, &GMainWindow::OnSaveStateFinished,
+            Qt::QueuedConnection);
 
     connect(ui->menu_Load_State->menuAction(), &QAction::hovered, this,
             &GMainWindow::UpdateSaveStates);
@@ -974,6 +1006,14 @@ void GMainWindow::InitializeHotkeys() {
                          QStringLiteral("Load from Newest Non-Quicksave Slot"));
     link_action_shortcut(ui->action_Save_to_Oldest_Slot,
                          QStringLiteral("Save to Oldest Non-Quicksave Slot"));
+    link_action_shortcut(ui->action_Save_to_Current_Slot,
+                         QStringLiteral("Save to Current Save State"));
+    link_action_shortcut(ui->action_Load_from_Current_Slot,
+                         QStringLiteral("Load Current Save State"));
+    link_action_shortcut(ui->action_Next_Slot, QStringLiteral("Next Save State"), false, true);
+    link_action_shortcut(ui->action_Previous_Slot, QStringLiteral("Previous Save State"), false,
+                         true);
+    link_action_shortcut(ui->action_Quick_Menu, QStringLiteral("Open Quick Menu"));
     link_action_shortcut(ui->action_Quick_Save, QStringLiteral("Quick Save"));
     link_action_shortcut(ui->action_Quick_Load, QStringLiteral("Quick Load"));
     link_action_shortcut(ui->action_View_Lobby, QStringLiteral("Multiplayer Browse Public Rooms"));
@@ -1228,6 +1268,7 @@ void GMainWindow::ConnectWidgetEvents() {
     connect(game_list, &GameList::OpenFolderRequested, this, &GMainWindow::OnGameListOpenFolder);
     connect(game_list, &GameList::RemovePlayTimeRequested, this,
             &GMainWindow::OnGameListRemovePlayTimeData);
+    connect(game_list, &GameList::EmptySaveStatesRequested, this, &GMainWindow::OnEmptySaveStates);
     connect(game_list, &GameList::CreateShortcut, this, &GMainWindow::OnGameListCreateShortcut);
     connect(game_list, &GameList::DumpRomFSRequested, this, &GMainWindow::OnGameListDumpRomFS);
     connect(game_list, &GameList::AddDirectory, this, &GMainWindow::OnGameListAddDirectory);
@@ -1301,6 +1342,7 @@ void GMainWindow::ConnectMenuEvents() {
     });
     connect_menu(ui->action_Configure, &GMainWindow::OnConfigure, QAction::PreferencesRole);
     connect_menu(ui->action_Configure_Current_Game, &GMainWindow::OnConfigurePerGame);
+    connect_menu(ui->action_Quick_Menu, &GMainWindow::OnQuickMenu);
     connect_menu(ui->action_Achievements, &GMainWindow::OnShowAchievements);
     connect_menu(ui->action_Achievement_Window, &GMainWindow::OnShowAchievementWindow);
 
@@ -1411,6 +1453,12 @@ void GMainWindow::UpdateMenuState() {
         ui->action_Remove_Amiibo,
         ui->action_Pause,
         ui->action_Advance_Frame,
+        ui->action_Quick_Menu,
+        ui->action_Save_to_Current_Slot,
+        ui->action_Load_from_Current_Slot,
+        ui->action_Next_Slot,
+        ui->action_Previous_Slot,
+        ui->action_Select_Slot,
     };
 
     for (QAction* action : running_actions) {
@@ -1689,7 +1737,8 @@ void GMainWindow::BootGame(const QString& filename) {
         const std::string config_file_name =
             title_id == 0 ? name : fmt::format("{:016X}", title_id);
         LOG_INFO(Frontend, "Loading per application config file for title {}", config_file_name);
-        QtConfig per_game_config(config_file_name, QtConfig::ConfigType::PerGameConfig);
+        game_config =
+            std::make_unique<QtConfig>(config_file_name, QtConfig::ConfigType::PerGameConfig);
     }
 
     // Artic Server cannot accept a client multiple times, so multiple loaders are not
@@ -1797,6 +1846,8 @@ void GMainWindow::BootGame(const QString& filename) {
     loading_screen->show();
 
     emulation_running = true;
+    selected_slot = Core::GetLatestSaveStateSlot(
+        Core::ListSaveStates(game_title_id, movie.GetCurrentMovieID(), Core::MaxSaveStateSlot));
     UpdateAchievementWindowGames();
     achievement_trackers->Start(render_window);
     const auto achievements = system.AchievementEngine().GetOverview();
@@ -1827,6 +1878,9 @@ void GMainWindow::ShutdownGame() {
     if (!emulation_running) {
         return;
     }
+
+    // Before the settings of the game are replaced
+    quick_menu->Dismiss();
 
     if (ui->action_Fullscreen->isChecked()) {
         HideFullscreen();
@@ -1919,6 +1973,11 @@ void GMainWindow::ShutdownGame() {
     achievement_trackers->Stop();
     achievement_menu->Dismiss();
     achievement_menu_paused = false;
+    quick_menu->Dismiss();
+    quick_menu->ForgetPosition();
+    returns_to_quick_menu = false;
+    quick_menu_shows_achievements = false;
+    state_slot_popup->Clear();
 
     UpdateSaveStates();
 
@@ -1995,13 +2054,14 @@ void GMainWindow::UpdateSaveStates() {
 
     oldest_slot = newest_slot = 1;
     oldest_slot_time = std::numeric_limits<u64>::max();
-    newest_slot_time = 0;
 
     u64 title_id;
     if (system.GetAppLoader().ReadProgramId(title_id) != Loader::ResultStatus::Success) {
         return;
     }
-    auto savestates = Core::ListSaveStates(title_id, movie.GetCurrentMovieID());
+    auto savestates =
+        Core::ListSaveStates(title_id, movie.GetCurrentMovieID(), Core::MaxSaveStateSlot);
+    newest_slot = Core::GetLatestSaveStateSlot(savestates);
     for (u32 i = 0; i < Core::SaveStateSlotCount; ++i) {
         actions_load_state[i]->setEnabled(false);
         if (i == 0) {
@@ -2013,7 +2073,11 @@ void GMainWindow::UpdateSaveStates() {
         }
     }
     for (const auto& savestate : savestates) {
+        if (savestate.slot != 0) {
+            ui->action_Load_from_Newest_Slot->setEnabled(true);
+        }
         if (savestate.slot >= Core::SaveStateSlotCount) {
+            // These can be reached with the current slot
             continue;
         }
         actions_load_state[savestate.slot]->setEnabled(true);
@@ -2035,11 +2099,6 @@ void GMainWindow::UpdateSaveStates() {
         actions_load_state[savestate.slot]->setText(text);
         actions_save_state[savestate.slot]->setText(text);
 
-        ui->action_Load_from_Newest_Slot->setEnabled(true);
-        if (savestate.time > newest_slot_time) {
-            newest_slot = savestate.slot;
-            newest_slot_time = savestate.time;
-        }
         if (savestate.time < oldest_slot_time) {
             oldest_slot = savestate.slot;
             oldest_slot_time = savestate.time;
@@ -2842,6 +2901,8 @@ void GMainWindow::OnResumeGame(bool first_start) {
     // The game can also be continued in other ways while the menu is open
     achievement_menu->Dismiss();
     achievement_menu_paused = false;
+    quick_menu->Dismiss();
+    returns_to_quick_menu = false;
 
     qt_cameras->ResumeCameras();
 
@@ -3181,16 +3242,9 @@ void GMainWindow::TriggerRotateScreens() {
 }
 
 void GMainWindow::OnSaveState() {
-    if (!system.IsPoweredOn()) {
-        return;
-    }
-
     QAction* action = qobject_cast<QAction*>(sender());
     ASSERT(action);
-
-    system.SendSignal(Core::System::Signal::Save, action->data().toUInt());
-    system.frame_limiter.AdvanceFrame();
-    newest_slot = action->data().toUInt();
+    SaveStateToSlot(action->data().toUInt());
 }
 
 void GMainWindow::OnLoadState() {
@@ -3210,8 +3264,235 @@ void GMainWindow::OnLoadState() {
         config->Save();
     }
 
-    system.SendSignal(Core::System::Signal::Load, action->data().toUInt());
+    LoadStateFromSlot(action->data().toUInt());
+}
+
+void GMainWindow::SaveStateToSlot(u32 slot) {
+    if (!system.IsPoweredOn()) {
+        return;
+    }
+    system.SendSignal(Core::System::Signal::Save, slot);
     system.frame_limiter.AdvanceFrame();
+}
+
+void GMainWindow::LoadStateFromSlot(u32 slot) {
+    if (!system.IsPoweredOn()) {
+        return;
+    }
+    const auto info = GetStateSlotInfo(slot);
+    if (!info.is_used) {
+        state_slot_popup->ShowSlot(render_window, tr("Slot %1 is empty").arg(slot), info);
+        return;
+    }
+    system.SendSignal(Core::System::Signal::Load, slot);
+    system.frame_limiter.AdvanceFrame();
+}
+
+StateSlotInfo GMainWindow::GetStateSlotInfo(u32 slot) const {
+    const u64 movie_id = movie.GetCurrentMovieID();
+    const auto info = Core::GetSaveStateInfo(game_title_id, movie_id, slot);
+    StateSlotInfo result{.slot = slot, .is_used = info.slot == slot, .time = {}, .picture = {}};
+    if (result.is_used) {
+        result.time = QLocale().toString(
+            QDateTime::fromSecsSinceEpoch(static_cast<qint64>(info.time)), QLocale::ShortFormat);
+        result.picture.load(
+            QString::fromStdString(Core::GetSaveStatePicturePath(game_title_id, movie_id, slot)));
+    }
+    return result;
+}
+
+void GMainWindow::SaveStatePicture(u32 slot) {
+    const std::string path =
+        Core::GetSaveStatePicturePath(game_title_id, movie.GetCurrentMovieID(), slot);
+    // The old one shows another state
+    FileUtil::Delete(path);
+
+    auto& renderer = system.GPU().Renderer();
+    if (renderer.GetRendererID() == VideoCore::RendererID::Software) {
+        // It can not take screenshots
+        return;
+    }
+    renderer.TakeRequestedScreenshot();
+
+    // Drawn larger than it is stored, as that looks smoother
+    constexpr u32 Scale = 2;
+    const auto layout = Layout::FrameLayoutFromResolutionScale(Scale, false);
+    QImage image(layout.width, layout.height, QImage::Format_RGB32);
+    QImage picture;
+    renderer.RequestScreenshot(
+        image.bits(), [&](bool invert_y) { picture = GetMirroredImage(image, false, invert_y); },
+        layout);
+    renderer.TakeRequestedScreenshot();
+    picture = picture.scaled(picture.size() / Scale, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    if (!picture.save(QString::fromStdString(path), "PNG")) {
+        LOG_ERROR(Frontend, "Failed to save the picture of a savestate to {}", path);
+    }
+}
+
+void GMainWindow::OnSaveStateFinished(bool is_saved, u32 slot) {
+    if (!emulation_running) {
+        return;
+    }
+    UpdateSaveStates();
+    if (slot != 0) {
+        selected_slot = slot;
+    }
+    if (quick_menu->IsOpen()) {
+        quick_menu->UpdateStateSlot();
+        return;
+    }
+    const QString title =
+        slot == 0 ? (is_saved ? tr("Quick save done") : tr("Quick save loaded"))
+                  : (is_saved ? tr("Saved to slot %1") : tr("Loaded slot %1")).arg(slot);
+    state_slot_popup->ShowSlot(render_window, title, GetStateSlotInfo(slot));
+}
+
+void GMainWindow::OnSelectStateSlot(u32 slot) {
+    if (!emulation_running) {
+        return;
+    }
+    selected_slot = slot;
+    if (quick_menu->IsOpen()) {
+        quick_menu->UpdateStateSlot();
+    } else if (render_window->isVisible()) {
+        state_slot_popup->ShowSlot(render_window, tr("State Slot %1").arg(slot),
+                                   GetStateSlotInfo(slot));
+    }
+}
+
+void GMainWindow::OnChooseStateSlot() {
+    bool is_accepted = false;
+    const int slot = QInputDialog::getInt(
+        this, tr("Select Save State Slot"), tr("Slot (1 to %1):").arg(Core::MaxSaveStateSlot),
+        static_cast<int>(selected_slot), 1, Core::MaxSaveStateSlot, 1, &is_accepted);
+    if (is_accepted) {
+        OnSelectStateSlot(static_cast<u32>(slot));
+    }
+}
+
+void GMainWindow::OnEmptySaveStates(u64 program_id, const QString& name) {
+    const auto usage = Core::GetSaveStateUsage(program_id);
+    if (usage.size == 0) {
+        return;
+    }
+    QMessageBox message_box(this);
+    message_box.setIcon(QMessageBox::Warning);
+    message_box.setWindowTitle(tr("Empty Save State Slots"));
+    message_box.setText(tr("Delete all save states of %1?").arg(name.simplified()));
+    message_box.setInformativeText(
+        tr("Save states: %1\nSpace used: %2\n\nThis cannot be undone! Progress that you saved "
+           "inside the game is kept.")
+            .arg(usage.count)
+            .arg(ReadableByteSize(usage.size)));
+    auto* const delete_button =
+        message_box.addButton(tr("Delete Save States"), QMessageBox::DestructiveRole);
+    message_box.setDefaultButton(message_box.addButton(QMessageBox::Cancel));
+    message_box.exec();
+    if (message_box.clickedButton() != delete_button) {
+        return;
+    }
+    if (!Core::DeleteSaveStates(program_id)) {
+        QMessageBox::critical(this, tr("Empty Save State Slots"),
+                              tr("Some of the save states could not be deleted. Check whether "
+                                 "another program is using them."));
+    }
+    if (emulation_running && program_id == game_title_id) {
+        selected_slot = 1;
+        UpdateSaveStates();
+        quick_menu->UpdateStateSlot();
+    }
+}
+
+void GMainWindow::InitializeQuickMenu() {
+    state_slot_popup = new StateSlotPopup(this);
+    quick_menu = new QuickMenu(
+        {
+            .get_state_slot = [this] { return GetStateSlotInfo(selected_slot); },
+            .change_state_slot =
+                [this](int direction) {
+                    (direction > 0 ? ui->action_Next_Slot : ui->action_Previous_Slot)->trigger();
+                },
+            .show_achievements = [this] { OnShowAchievements(); },
+            .apply_settings =
+                [this] {
+                    if (game_config) {
+                        game_config->Save();
+                    }
+                    SyncMenuUISettings();
+                    system.ApplySettings();
+                    UpdateSecondaryWindowVisibility();
+                    UpdateStatusBar();
+                },
+            .is_fullscreen = [this] { return ui->action_Fullscreen->isChecked(); },
+            .toggle_fullscreen = [this] { ui->action_Fullscreen->trigger(); },
+            .set_volume =
+                [this](int percent) {
+                    Settings::values.audio_muted = false;
+                    Settings::values.volume.SetValue(static_cast<float>(percent) / 100.0f);
+                    UpdateVolumeUI();
+                },
+            .toggle_mute = [this] { OnMute(); },
+            .is_fast_forwarding = [this] { return IsTurboEnabled(); },
+            .set_fast_forwarding = [this](bool enabled) { SetTurboEnabled(enabled); },
+        },
+        this);
+    connect(quick_menu, &QuickMenu::Closed, this, &GMainWindow::OnQuickMenuClosed);
+}
+
+void GMainWindow::OnQuickMenu() {
+    // Not while it is still loading
+    if (!emulation_running || !render_window->isVisible()) {
+        return;
+    }
+    if (quick_menu->IsOpen()) {
+        quick_menu->Close();
+        return;
+    }
+    if (achievement_menu->IsOpen()) {
+        // Closes both if the achievements are a page of the quick menu
+        quick_menu_shows_achievements = std::exchange(returns_to_quick_menu, false);
+        achievement_menu->Close();
+        return;
+    }
+    if (!system.frame_limiter.IsFrameAdvancing()) {
+        OnPauseGame();
+    }
+    OpenQuickMenu();
+    if (std::exchange(quick_menu_shows_achievements, false)) {
+        OnShowAchievements();
+    }
+}
+
+void GMainWindow::OpenQuickMenu() {
+    state_slot_popup->Clear();
+    quick_menu->Open(render_window, game_title.simplified(), system.CheatEngine(), game_title_id);
+}
+
+void GMainWindow::OnQuickMenuClosed(QuickMenu::Action action) {
+    if (!emulation_running) {
+        return;
+    }
+    switch (action) {
+    case QuickMenu::Action::Restart:
+        OnRestartGame();
+        return;
+    case QuickMenu::Action::Stop:
+        OnStopGame();
+        return;
+    case QuickMenu::Action::SaveState:
+        SaveStateToSlot(selected_slot);
+        break;
+    case QuickMenu::Action::LoadState:
+        LoadStateFromSlot(selected_slot);
+        break;
+    case QuickMenu::Action::TakeScreenshot:
+        // This also continues the game
+        OnCaptureScreenshot();
+        return;
+    case QuickMenu::Action::Resume:
+        break;
+    }
+    OnResumeGame(false);
 }
 
 void GMainWindow::OnConfigure() {
@@ -4812,6 +5093,10 @@ void GMainWindow::OnShowAchievements() {
         achievement_menu->Close();
         return;
     }
+    if (quick_menu->IsOpen()) {
+        quick_menu->Dismiss();
+        returns_to_quick_menu = true;
+    }
     if (!emulation_running) {
         achievement_menu->OpenWithoutGame(
             centralWidget(), [this] { return FindAchievementGames(system.AchievementEngine()); },
@@ -4835,6 +5120,15 @@ void GMainWindow::OnShowAchievements() {
 }
 
 void GMainWindow::OnAchievementMenuClosed() {
+    if (std::exchange(returns_to_quick_menu, false) && emulation_running) {
+        OpenQuickMenu();
+        return;
+    }
+    if (quick_menu_shows_achievements && emulation_running) {
+        // Both were closed at once
+        OnQuickMenuClosed(QuickMenu::Action::Resume);
+        return;
+    }
     if (std::exchange(achievement_menu_paused, false) && emulation_running) {
         OnResumeGame(false);
     }
