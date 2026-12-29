@@ -63,6 +63,7 @@ class AchievementListDialog;
 class AchievementMenu;
 class AchievementPopup;
 class AchievementTrackers;
+class ConfigureAchievementPopups;
 class QFileOpenEvent;
 template <typename>
 class QFutureWatcher;
@@ -295,6 +296,7 @@ private slots:
     void OnConfigurePerGame();
     void OnShowAchievements();
     void OnShowAchievementWindow();
+    void ShowAchievementList();
     void OnAchievementMenuClosed();
     void OnAchievementTrackingStarted();
     void PreviewAchievementUnlock();
@@ -442,6 +444,7 @@ private:
     /// Whether the menu paused the game, and has to continue it.
     bool achievement_menu_paused = false;
     QPointer<AchievementListDialog> achievement_list;
+    QPointer<ConfigureAchievementPopups> achievement_settings;
     /// The game whose achievements are shown, running or not, and its icon.
     u64 achievement_title_id = 0;
     QPixmap achievement_game_icon;

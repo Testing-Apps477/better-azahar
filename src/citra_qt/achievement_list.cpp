@@ -180,7 +180,7 @@ void AchievementListDialog::Refresh() {
     const auto overview = engine.GetOverview();
     // It can also be changed in the list over the game list
     const auto shown = std::ranges::find(games, overview.title_id, &AchievementGame::title_id);
-    game_box->setVisible(games.size() > 1);
+    game_box->setVisible(!games.empty());
     game_box->setCurrentIndex(shown == games.end() ? -1 : static_cast<int>(shown - games.begin()));
     const int count = static_cast<int>(overview.achievements.size());
     RefreshPatches(overview);
