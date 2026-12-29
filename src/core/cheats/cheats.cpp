@@ -1,9 +1,12 @@
 // Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #include <fstream>
 #include <functional>
+#include <set>
+#include <string>
+#include <utility>
 #include <fmt/format.h>
 #include "common/file_util.h"
 #include "core/cheats/cheats.h"
@@ -41,6 +44,27 @@ std::span<const std::shared_ptr<CheatBase>> CheatEngine::GetCheats() const {
 void CheatEngine::AddCheat(std::shared_ptr<CheatBase>&& cheat) {
     std::unique_lock lock{cheats_list_mutex};
     cheats_list.push_back(std::move(cheat));
+}
+
+std::size_t CheatEngine::AddNewCheats(const std::vector<std::shared_ptr<CheatBase>>& cheats) {
+    std::unique_lock lock{cheats_list_mutex};
+    std::set<std::pair<std::string, std::string>> known;
+    for (const auto& cheat : cheats_list) {
+        known.emplace(cheat->GetName(), cheat->GetCode());
+    }
+    std::size_t count = 0;
+    for (const auto& cheat : cheats) {
+        if (known.emplace(cheat->GetName(), cheat->GetCode()).second) {
+            cheats_list.push_back(cheat);
+            ++count;
+        }
+    }
+    return count;
+}
+
+void CheatEngine::SetCheats(std::vector<std::shared_ptr<CheatBase>> cheats) {
+    std::unique_lock lock{cheats_list_mutex};
+    cheats_list = std::move(cheats);
 }
 
 void CheatEngine::RemoveCheat(std::size_t index) {

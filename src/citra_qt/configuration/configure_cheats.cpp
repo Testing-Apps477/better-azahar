@@ -1,6 +1,6 @@
-// Copyright Citra Emulator Project / Lime3DS Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #include <QCheckBox>
 #include <QMessageBox>
@@ -114,6 +114,7 @@ bool ConfigureCheats::SaveCheat(int row) {
         cheat_engine.AddCheat(std::move(cheat));
         newly_created = false;
     } else {
+        cheat->SetHidden(cheats[row]->IsHidden());
         cheat_engine.UpdateCheat(row, std::move(cheat));
     }
     cheat_engine.SaveCheatFile(title_id);

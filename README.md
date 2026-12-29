@@ -26,6 +26,8 @@ This is a modified version of Azahar, and isn't made or supported by the Azahar 
 
 Press *F1* in a game to open the quick menu. It has the save states, achievements, graphics settings of the game, cheats, sound and speed, and is used with the buttons of the emulated 3DS, the arrow keys or the mouse. Until the game is closed, it opens where you left it.
 
+*Cheats > Load Cheat File* in the quick menu adds the cheats of a text file to the ones of the game, or replaces them. Hide the ones you don't need with *X* or their *Hide* button. That only takes them out of the quick menu, and *Hidden Cheats* at the end of the list brings them back. *Y* or *Delete* deletes a cheat for good.
+
 There are 999 save state slots. A game starts with its newest save state selected, but doesn't load it. Going to another slot shows its picture and time.
 
 | Hotkey | Default |

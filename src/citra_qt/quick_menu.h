@@ -17,8 +17,9 @@
 #include "core/frontend/input.h"
 
 namespace Cheats {
+class CheatBase;
 class CheatEngine;
-}
+} // namespace Cheats
 
 /// A menu on top of the emulated screens while the game is paused. It is used with the buttons of
 /// the emulated console, the arrow keys, Enter and Escape, or the mouse.
@@ -95,10 +96,12 @@ private:
         Main,
         Graphics,
         Cheats,
+        HiddenCheats,
+        Files,
+        LoadCheats,
         SoundAndSpeed,
     };
 
-    /// X and Y do nothing here, but the game must not get them when the menu is closed with them.
     enum Button { A, B, Up, Down, Left, Right, X, Y, NumButtons };
 
     struct Row {
@@ -107,6 +110,10 @@ private:
         std::function<void(int direction)> change;
         std::function<void()> confirm;
         std::function<bool()> is_enabled;
+        /// Takes the row out of the list. Done with X, or the button in the row.
+        std::function<void()> hide;
+        /// Deletes what the row stands for. Done with Y pressed twice, or the button in the row.
+        std::function<void()> remove;
         /// Has to be confirmed twice.
         bool ask_first = false;
     };
@@ -131,18 +138,33 @@ private:
     void PollButtons();
     std::array<bool, NumButtons> ReadButtons() const;
     void Press(Button button);
-    void Confirm();
+    void Confirm(bool is_confirmed);
     void GoBack();
     void MoveSelection(int direction);
     void SelectEnabledRow();
 
     void ShowPage(Page page);
+    /// Makes the rows of the page again after there are more or less of them.
+    void UpdateRows();
+    void SetRows();
+    void RemoveCheat(const Cheats::CheatBase& cheat);
+    void UpdateCheatRows();
+    void SetCheatHidden(Cheats::CheatBase& cheat, bool is_hidden);
+    void SelectRow(const QString& label);
+    /// An empty path shows the drives and usual folders.
+    void ShowFolder(const QString& path);
+    void ShowParentFolder();
+    void ReadCheats(const QString& path);
+    void UseLoadedCheats(bool is_replacing);
     void StorePosition();
     void RestorePosition();
 
     std::vector<Row> MakeMainRows();
     std::vector<Row> MakeGraphicsRows();
     std::vector<Row> MakeCheatRows();
+    std::vector<Row> MakeHiddenCheatRows();
+    std::vector<Row> MakeFileRows();
+    std::vector<Row> MakeLoadCheatsRows();
     std::vector<Row> MakeSoundRows();
     Row MakePageRow(const QString& label, Page target);
     Row MakeActionRow(const QString& label, Action action, bool ask_first = false);
@@ -163,9 +185,15 @@ private:
     std::size_t selected = 0;
     std::size_t first_visible = 0;
     std::size_t main_selected = 0;
-    bool is_confirming = false;
+    /// The button that has to be pressed again.
+    Button confirming = NumButtons;
     bool has_changed_settings = false;
     bool has_changed_cheats = false;
+    QString folder;
+    QString loaded_file_name;
+    std::vector<std::shared_ptr<Cheats::CheatBase>> loaded_cheats;
+    /// Shown instead of the hint until the next button.
+    QString message;
     std::optional<Position> position;
     StateSlotInfo state_slot;
     std::vector<ClickTarget> targets;

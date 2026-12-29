@@ -1,16 +1,15 @@
 // Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <functional>
 #include <span>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
-#include <boost/iostreams/device/file_descriptor.hpp>
-#include <boost/iostreams/stream.hpp>
 #include "common/file_util.h"
 #include "common/logging/log.h"
 #include "common/string_util.h"
@@ -447,6 +446,14 @@ void GatewayCheat::SetEnabled(bool enabled_) {
     }
 }
 
+bool GatewayCheat::IsHidden() const {
+    return hidden;
+}
+
+void GatewayCheat::SetHidden(bool hidden_) {
+    hidden = hidden_;
+}
+
 std::string GatewayCheat::GetComments() const {
     return comments;
 }
@@ -469,11 +476,18 @@ std::string GatewayCheat::GetCode() const {
 /// A special marker used to keep track of enabled cheats
 static constexpr char EnabledText[] = "*citra_enabled";
 
+/// The same for cheats that are hidden in the quick menu
+static constexpr char HiddenText[] = "*citra_hidden";
+
 std::string GatewayCheat::ToString() const {
     std::string result;
     result += '[' + name + "]\n";
     if (enabled) {
         result += EnabledText;
+        result += '\n';
+    }
+    if (hidden) {
+        result += HiddenText;
         result += '\n';
     }
     const auto comment_lines = Common::SplitString(comments, '\n');
@@ -492,17 +506,35 @@ std::vector<std::shared_ptr<CheatBase>> GatewayCheat::LoadFile(const std::string
         return cheats;
     }
 
-    boost::iostreams::stream<boost::iostreams::file_descriptor_source> file;
-    FileUtil::OpenFStream<std::ios_base::in>(file, filepath);
-    if (!file.is_open()) {
-        LOG_INFO(Core_Cheats, "GatewayCheat::LoadFile failed, file failed to open: {}", filepath);
+    std::string text;
+    if (FileUtil::ReadFileToString(false, filepath, text) == 0) {
+        LOG_INFO(Core_Cheats, "GatewayCheat::LoadFile failed, file is empty or failed to open: {}",
+                 filepath);
         return cheats;
     }
+    // Some editors put a mark at the start, which would become a part of the first line
+    for (const std::string_view mark : {"\xEF\xBB\xBF", "\xFF\xFE", "\xFE\xFF"}) {
+        if (text.starts_with(mark)) {
+            text.erase(0, mark.size());
+            break;
+        }
+    }
+    std::istringstream file(text);
 
     std::string comments;
     std::vector<CheatLine> cheat_lines;
     std::string name;
     bool enabled = false;
+    bool hidden = false;
+    const auto add_cheat = [&] {
+        if (!cheat_lines.empty()) {
+            cheats.push_back(std::make_shared<GatewayCheat>(name, cheat_lines, comments));
+            cheats.back()->SetEnabled(enabled);
+            cheats.back()->SetHidden(hidden);
+        }
+        enabled = false;
+        hidden = false;
+    };
 
     while (!file.eof()) {
         std::string line;
@@ -510,17 +542,15 @@ std::vector<std::shared_ptr<CheatBase>> GatewayCheat::LoadFile(const std::string
         line.erase(std::remove(line.begin(), line.end(), '\0'), line.end());
         line = Common::StripSpaces(line); // remove spaces at front and end
         if (line.length() >= 2 && line.front() == '[') {
-            if (!cheat_lines.empty()) {
-                cheats.push_back(std::make_shared<GatewayCheat>(name, cheat_lines, comments));
-                cheats.back()->SetEnabled(enabled);
-                enabled = false;
-            }
+            add_cheat();
             name = line.substr(1, line.length() - 2);
             cheat_lines.clear();
             comments.erase();
         } else if (!line.empty() && line.front() == '*') {
             if (line == EnabledText) {
                 enabled = true;
+            } else if (line == HiddenText) {
+                hidden = true;
             } else {
                 comments += line.substr(1, line.length() - 1) + '\n';
             }
@@ -528,9 +558,24 @@ std::vector<std::shared_ptr<CheatBase>> GatewayCheat::LoadFile(const std::string
             cheat_lines.emplace_back(std::move(line));
         }
     }
-    if (!cheat_lines.empty()) {
-        cheats.push_back(std::make_shared<GatewayCheat>(name, cheat_lines, comments));
-        cheats.back()->SetEnabled(enabled);
+    add_cheat();
+    return cheats;
+}
+
+std::vector<std::shared_ptr<CheatBase>> GatewayCheat::ImportFile(const std::string& filepath) {
+    // Far more than any list of cheats, so it is something else, such as a game
+    constexpr u64 MaxSize = 16 * 1024 * 1024;
+    if (FileUtil::GetSize(filepath) > MaxSize) {
+        LOG_ERROR(Core_Cheats, "File is too large for cheats: {}", filepath);
+        return {};
+    }
+    auto cheats = LoadFile(filepath);
+    std::erase_if(cheats, [](const std::shared_ptr<CheatBase>& cheat) {
+        return std::ranges::none_of(static_cast<const GatewayCheat&>(*cheat).cheat_lines,
+                                    &CheatLine::valid);
+    });
+    for (const auto& cheat : cheats) {
+        cheat->SetHidden(false);
     }
     return cheats;
 }

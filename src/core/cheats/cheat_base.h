@@ -1,6 +1,6 @@
-// Copyright 2018-2025 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Copyright 2018-2026 Citra Emulator Project / Azahar Emulator Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #pragma once
 
@@ -19,6 +19,10 @@ public:
 
     virtual bool IsEnabled() const = 0;
     virtual void SetEnabled(bool enabled) = 0;
+
+    /// Whether the user does not want to see it in the quick menu. It can be enabled regardless.
+    virtual bool IsHidden() const = 0;
+    virtual void SetHidden(bool hidden) = 0;
 
     virtual std::string GetComments() const = 0;
     virtual std::string GetName() const = 0;

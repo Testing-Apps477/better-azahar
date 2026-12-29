@@ -9,15 +9,21 @@
 #include <type_traits>
 #include <utility>
 #include <QApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QStandardPaths>
 #include <QWheelEvent>
 #include "citra_qt/achievement_theme.h"
 #include "citra_qt/quick_menu.h"
+#include "citra_qt/uisettings.h"
+#include "citra_qt/util/util.h"
 #include "common/settings.h"
 #include "core/cheats/cheat_base.h"
 #include "core/cheats/cheats.h"
+#include "core/cheats/gateway_cheat.h"
 #include "input_common/main.h"
 
 using namespace AchievementTheme;
@@ -40,12 +46,19 @@ constexpr int TitleSize = 20;
 constexpr int RowSize = 16;
 constexpr int HintSize = 13;
 
+constexpr char LoadCheatsText[] = QT_TRANSLATE_NOOP("QuickMenu", "Load Cheat File");
+
 QString OnOff(bool value) {
     return value ? QuickMenu::tr("On") : QuickMenu::tr("Off");
 }
 
 QString Percent(int value) {
     return QStringLiteral("%1 %").arg(value);
+}
+
+QString GetCheatName(const Cheats::CheatBase& cheat) {
+    const QString name = QString::fromStdString(cheat.GetName());
+    return name.isEmpty() ? QuickMenu::tr("Cheat without a name") : name;
 }
 
 /// Changes the setting for the running game only.
@@ -270,13 +283,17 @@ bool QuickMenu::eventFilter(QObject* object, QEvent* event) {
     case Qt::Key_Backspace:
         button = B;
         break;
+    case Qt::Key_Delete:
+        button = Y;
+        break;
     default:
         // Keys that are set as buttons of the console go through the devices
         return AchievementOverlay::eventFilter(object, event);
     }
     event->accept();
     // Accepting the override turns off shortcuts such as leaving fullscreen, the press follows
-    if (event->type() == QEvent::KeyPress && (!key_event->isAutoRepeat() || button >= Up)) {
+    if (event->type() == QEvent::KeyPress &&
+        (!key_event->isAutoRepeat() || (button >= Up && button <= Right))) {
         Press(button);
     }
     return true;
@@ -317,7 +334,8 @@ void QuickMenu::SelectEnabledRow() {
 }
 
 void QuickMenu::Press(Button button) {
-    const bool was_confirming = std::exchange(is_confirming, false);
+    const Button was_confirming = std::exchange(confirming, NumButtons);
+    message.clear();
     switch (button) {
     case Up:
         MoveSelection(-1);
@@ -334,23 +352,36 @@ void QuickMenu::Press(Button button) {
         }
         break;
     case A:
-        is_confirming = was_confirming;
-        Confirm();
+        Confirm(was_confirming == A);
         break;
     case B:
-        if (!was_confirming) {
+        if (was_confirming == NumButtons) {
             GoBack();
         }
         break;
     case X:
+        if (selected < rows.size() && rows[selected].hide) {
+            const auto hide = rows[selected].hide;
+            hide();
+        }
+        break;
     case Y:
+        if (selected < rows.size() && rows[selected].remove) {
+            if (was_confirming == Y) {
+                const auto remove = rows[selected].remove;
+                remove();
+            } else {
+                confirming = Y;
+            }
+        }
+        break;
     case NumButtons:
         break;
     }
     update();
 }
 
-void QuickMenu::Confirm() {
+void QuickMenu::Confirm(bool is_confirmed) {
     if (selected >= rows.size()) {
         return;
     }
@@ -359,11 +390,10 @@ void QuickMenu::Confirm() {
     if (row.is_enabled && !row.is_enabled()) {
         return;
     }
-    if (row.ask_first && !is_confirming) {
-        is_confirming = true;
+    if (row.ask_first && !is_confirmed) {
+        confirming = A;
         return;
     }
-    is_confirming = false;
     if (row.confirm) {
         row.confirm();
     }
@@ -372,9 +402,27 @@ void QuickMenu::Confirm() {
 void QuickMenu::GoBack() {
     if (page == Page::Main) {
         Close();
+    } else if (page == Page::HiddenCheats) {
+        ShowPage(Page::Cheats);
+        // The row that it was opened with, unless there are no hidden cheats anymore
+        selected = rows.size() - 1;
+        update();
+    } else if (page == Page::Files) {
+        ShowParentFolder();
+    } else if (page == Page::LoadCheats) {
+        ShowPage(Page::Files);
+        SelectRow(loaded_file_name);
     } else {
         ShowPage(Page::Main);
     }
+}
+
+void QuickMenu::SelectRow(const QString& label) {
+    const auto it = std::ranges::find(rows, label, &Row::label);
+    if (it != rows.end()) {
+        selected = it - rows.begin();
+    }
+    update();
 }
 
 // Pages
@@ -386,11 +434,27 @@ void QuickMenu::ShowPage(Page page_) {
     page = page_;
     selected = 0;
     first_visible = 0;
-    is_confirming = false;
+    confirming = NumButtons;
+    SetRows();
+    if (page == Page::Main) {
+        selected = std::min(main_selected, rows.size() - 1);
+    }
+    SelectEnabledRow();
+    update();
+}
+
+void QuickMenu::UpdateRows() {
+    confirming = NumButtons;
+    SetRows();
+    selected = rows.empty() ? 0 : std::min(selected, rows.size() - 1);
+    SelectEnabledRow();
+    update();
+}
+
+void QuickMenu::SetRows() {
     switch (page) {
     case Page::Main:
         rows = MakeMainRows();
-        selected = std::min(main_selected, rows.size() - 1);
         break;
     case Page::Graphics:
         rows = MakeGraphicsRows();
@@ -398,12 +462,19 @@ void QuickMenu::ShowPage(Page page_) {
     case Page::Cheats:
         rows = MakeCheatRows();
         break;
+    case Page::HiddenCheats:
+        rows = MakeHiddenCheatRows();
+        break;
+    case Page::Files:
+        rows = MakeFileRows();
+        break;
+    case Page::LoadCheats:
+        rows = MakeLoadCheatsRows();
+        break;
     case Page::SoundAndSpeed:
         rows = MakeSoundRows();
         break;
     }
-    SelectEnabledRow();
-    update();
 }
 
 QuickMenu::Row QuickMenu::MakePageRow(const QString& label, Page target) {
@@ -590,20 +661,190 @@ std::vector<QuickMenu::Row> QuickMenu::MakeGraphicsRows() {
 
 std::vector<QuickMenu::Row> QuickMenu::MakeCheatRows() {
     std::vector<Row> result;
-    const auto cheats = cheat_engine->GetCheats();
-    for (const auto& cheat : cheats) {
+    std::size_t hidden_count = 0;
+    for (const auto& cheat : cheat_engine->GetCheats()) {
+        if (cheat->IsHidden()) {
+            ++hidden_count;
+            continue;
+        }
         const auto toggle = [this, cheat] {
             cheat->SetEnabled(!cheat->IsEnabled());
             has_changed_cheats = true;
         };
         result.push_back({
-            .label = QString::fromStdString(cheat->GetName()),
+            .label = GetCheatName(*cheat),
             .value = [cheat] { return OnOff(cheat->IsEnabled()); },
             .change = [toggle](int) { toggle(); },
             .confirm = toggle,
+            .hide = [this, cheat] { SetCheatHidden(*cheat, true); },
+            .remove = [this, cheat] { RemoveCheat(*cheat); },
         });
     }
+    result.push_back({
+        .label = tr(LoadCheatsText),
+        .value = [] { return QStringLiteral(">"); },
+        .confirm =
+            [this] {
+                const QString& last = UISettings::values.cheat_file_path;
+                ShowFolder(QFileInfo(last).isDir() ? last : QString());
+            },
+    });
+    if (hidden_count != 0) {
+        result.push_back(
+            MakePageRow(tr("Hidden Cheats (%1)").arg(hidden_count), Page::HiddenCheats));
+    }
     return result;
+}
+
+std::vector<QuickMenu::Row> QuickMenu::MakeHiddenCheatRows() {
+    std::vector<Row> result;
+    for (const auto& cheat : cheat_engine->GetCheats()) {
+        if (cheat->IsHidden()) {
+            result.push_back({
+                .label = GetCheatName(*cheat),
+                .value = [cheat] { return OnOff(cheat->IsEnabled()); },
+                .confirm = [this, cheat] { SetCheatHidden(*cheat, false); },
+                .remove = [this, cheat] { RemoveCheat(*cheat); },
+            });
+        }
+    }
+    return result;
+}
+
+void QuickMenu::SetCheatHidden(Cheats::CheatBase& cheat, bool is_hidden) {
+    cheat.SetHidden(is_hidden);
+    UpdateCheatRows();
+}
+
+void QuickMenu::RemoveCheat(const Cheats::CheatBase& cheat) {
+    const auto cheats = cheat_engine->GetCheats();
+    const auto it = std::ranges::find(cheats, &cheat, &std::shared_ptr<Cheats::CheatBase>::get);
+    if (it != cheats.end()) {
+        cheat_engine->RemoveCheat(it - cheats.begin());
+    }
+    UpdateCheatRows();
+}
+
+void QuickMenu::UpdateCheatRows() {
+    has_changed_cheats = true;
+    UpdateRows();
+    if (rows.empty()) {
+        // There are no hidden ones left
+        GoBack();
+    }
+}
+
+std::vector<QuickMenu::Row> QuickMenu::MakeFileRows() {
+    std::vector<Row> result;
+    const auto add_folder = [&](const QString& label, const QString& path) {
+        result.push_back({
+            .label = label,
+            .value = [] { return QStringLiteral(">"); },
+            .confirm = [this, path] { ShowFolder(path); },
+        });
+    };
+    if (folder.isEmpty()) {
+        const std::array<std::pair<QStandardPaths::StandardLocation, QString>, 3> locations{{
+            {QStandardPaths::DownloadLocation, tr("Downloads")},
+            {QStandardPaths::DesktopLocation, tr("Desktop")},
+            {QStandardPaths::DocumentsLocation, tr("Documents")},
+        }};
+        for (const auto& [location, name] : locations) {
+            const QString path = QStandardPaths::writableLocation(location);
+            if (QFileInfo(path).isDir()) {
+                add_folder(name, path);
+            }
+        }
+        for (const auto& drive : QDir::drives()) {
+            add_folder(QDir::toNativeSeparators(drive.absoluteFilePath()),
+                       drive.absoluteFilePath());
+        }
+        return result;
+    }
+    const auto entries = QDir(folder).entryInfoList(
+        {QStringLiteral("*.txt")}, QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot,
+        QDir::DirsFirst | QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
+    for (const auto& entry : entries) {
+        if (entry.isDir()) {
+            add_folder(entry.fileName(), entry.absoluteFilePath());
+        } else {
+            result.push_back({
+                .label = entry.fileName(),
+                .value = [size = ReadableByteSize(entry.size())] { return size; },
+                .confirm = [this, path = entry.absoluteFilePath()] { ReadCheats(path); },
+            });
+        }
+    }
+    return result;
+}
+
+void QuickMenu::ShowFolder(const QString& path) {
+    folder = path;
+    ShowPage(Page::Files);
+}
+
+void QuickMenu::ShowParentFolder() {
+    if (folder.isEmpty()) {
+        ShowPage(Page::Cheats);
+        SelectRow(tr(LoadCheatsText));
+        return;
+    }
+    const QFileInfo child(folder);
+    // Empty for a drive, which shows the list of drives and usual folders
+    ShowFolder(child.isRoot() ? QString() : child.absolutePath());
+    SelectRow(child.isRoot() ? QDir::toNativeSeparators(child.absoluteFilePath())
+                             : child.fileName());
+}
+
+void QuickMenu::ReadCheats(const QString& path) {
+    loaded_cheats = Cheats::GatewayCheat::ImportFile(path.toStdString());
+    loaded_file_name = QFileInfo(path).fileName();
+    if (loaded_cheats.empty()) {
+        message = tr("There are no cheats in this file.");
+        return;
+    }
+    UISettings::values.cheat_file_path = QFileInfo(path).absolutePath();
+    if (cheat_engine->GetCheats().empty()) {
+        UseLoadedCheats(true);
+    } else {
+        ShowPage(Page::LoadCheats);
+    }
+}
+
+std::vector<QuickMenu::Row> QuickMenu::MakeLoadCheatsRows() {
+    std::vector<Row> result;
+    result.push_back({
+        .label = tr("Add to the Cheats of This Game"),
+        .confirm = [this] { UseLoadedCheats(false); },
+    });
+    result.push_back({
+        .label = tr("Replace the Cheats of This Game"),
+        .confirm = [this] { UseLoadedCheats(true); },
+        .ask_first = true,
+    });
+    return result;
+}
+
+void QuickMenu::UseLoadedCheats(bool is_replacing) {
+    auto cheats = std::exchange(loaded_cheats, {});
+    std::size_t count = cheats.size();
+    // The first new one gets selected
+    std::size_t first_new = 0;
+    if (is_replacing) {
+        cheat_engine->SetCheats(std::move(cheats));
+    } else {
+        first_new = std::ranges::count_if(cheat_engine->GetCheats(),
+                                          [](const auto& cheat) { return !cheat->IsHidden(); });
+        count = cheat_engine->AddNewCheats(cheats);
+    }
+    has_changed_cheats = true;
+    ShowPage(Page::Cheats);
+    if (count != 0) {
+        selected = std::min(first_new, rows.size() - 1);
+        message = tr("Cheats loaded: %1").arg(count);
+    } else {
+        message = tr("All of these cheats were already there.");
+    }
 }
 
 std::vector<QuickMenu::Row> QuickMenu::MakeSoundRows() {
@@ -688,13 +929,33 @@ void QuickMenu::PaintMenu(QPainter& painter, const QRectF& screen) {
         break;
     case Page::Cheats:
         title = tr("Cheats");
-        hint = rows.empty() ? tr("Add cheats in the properties of the game.") : QString();
+        if (selected < rows.size() && rows[selected].hide) {
+            hint = tr("A: Change   X: Hide   Y: Delete");
+        }
+        break;
+    case Page::HiddenCheats:
+        title = tr("Hidden Cheats");
+        hint = tr("A: Show Again   Y: Delete");
+        break;
+    case Page::Files:
+        title = folder.isEmpty()             ? tr(LoadCheatsText)
+                : QFileInfo(folder).isRoot() ? QDir::toNativeSeparators(folder)
+                                             : QFileInfo(folder).fileName();
+        hint = rows.empty() ? tr("No folders or text files here.") : QString();
+        break;
+    case Page::LoadCheats:
+        title = loaded_file_name;
+        hint = tr("Cheats in the file: %1. In the game: %2.")
+                   .arg(loaded_cheats.size())
+                   .arg(cheat_engine->GetCheats().size());
         break;
     case Page::SoundAndSpeed:
         title = tr("Sound and Speed");
         break;
     }
-    if (hint.isEmpty() && selected < rows.size()) {
+    if (!message.isEmpty()) {
+        hint = message;
+    } else if (hint.isEmpty() && selected < rows.size()) {
         const auto& row = rows[selected];
         hint = !row.change   ? tr("A: Select")
                : row.confirm ? tr("A: Change")
@@ -758,15 +1019,41 @@ void QuickMenu::PaintMenu(QPainter& painter, const QRectF& screen) {
         const QString value =
             Shorten(row_font, row.value ? row.value() : QString(), (right - left) * 0.6);
         const qreal value_width = TextWidth(row_font, value);
-        const QString label =
-            is_selected && is_confirming ? tr("Press A again: %1").arg(row.label) : row.label;
+        // At the same place in all rows, whatever their value is
+        qreal label_end = row.remove ? right - 44 : right - value_width - 14;
+        const auto draw_button = [&](const QString& text, Button button) {
+            const qreal width = TextWidth(hint_font, text) + 16;
+            const QRectF button_rect(label_end - width, y + 4, width, RowHeight - 8);
+            DrawBox(painter, button_rect, Qt::transparent, is_selected ? Ink : CardLine, 1, 5);
+            DrawCenteredLine(painter, hint_font, button_rect.center().x(),
+                             y + (RowHeight - LineHeight(hint_font)) / 2,
+                             is_selected ? Ink : TextSoft, text);
+            // Before the row, as the first one that fits is used
+            add_target(button_rect, [this, i, button](int) {
+                if (selected != i) {
+                    confirming = NumButtons;
+                    selected = i;
+                }
+                Press(button);
+            });
+            label_end -= width + 6;
+        };
+        if (row.remove) {
+            draw_button(tr("Delete"), Y);
+        }
+        if (row.hide) {
+            draw_button(tr("Hide"), X);
+        }
+        const QString label = !is_selected || confirming == NumButtons ? row.label
+                              : confirming == Y ? tr("Press Y to delete: %1").arg(row.label)
+                                                : tr("Press A again: %1").arg(row.label);
         DrawLine(painter, row_font, {left, text_y}, color,
-                 Shorten(row_font, label, right - left - value_width - 14));
+                 Shorten(row_font, label, label_end - left));
         DrawLine(painter, row_font, {right - value_width, text_y}, color, value);
         if (is_enabled) {
             add_target(rect, [this, i](int direction) {
                 if (selected != i) {
-                    is_confirming = false;
+                    confirming = NumButtons;
                     selected = i;
                 }
                 Press(!rows[i].change ? A : direction < 0 ? Left : Right);
