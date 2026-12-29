@@ -4,6 +4,9 @@
 
 #include <map>
 #include <QListWidgetItem>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QVBoxLayout>
 #include "citra_qt/configuration/configure_audio.h"
 #include "citra_qt/configuration/configure_camera.h"
 #include "citra_qt/configuration/configure_debug.h"
@@ -12,7 +15,6 @@
 #include "citra_qt/configuration/configure_general.h"
 #include "citra_qt/configuration/configure_graphics.h"
 #include "citra_qt/configuration/configure_hotkeys.h"
-#include "citra_qt/configuration/configure_hotkeys_controller.h"
 #include "citra_qt/configuration/configure_input.h"
 #include "citra_qt/configuration/configure_layout.h"
 #include "citra_qt/configuration/configure_network.h"
@@ -20,6 +22,7 @@
 #include "citra_qt/configuration/configure_system.h"
 #include "citra_qt/configuration/configure_ui.h"
 #include "citra_qt/hotkeys.h"
+#include "citra_qt/util/dialog_fit.h"
 #include "common/settings.h"
 #include "core/core.h"
 #include "ui_configure.h"
@@ -33,7 +36,6 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Cor
       system_tab{std::make_unique<ConfigureSystem>(system, this)},
       input_tab{std::make_unique<ConfigureInput>(system, this)},
       hotkeys_tab{std::make_unique<ConfigureHotkeys>(this)},
-      hotkeys_controller_tab{std::make_unique<ConfigureControllerHotkeys>(this)},
       graphics_tab{
           std::make_unique<ConfigureGraphics>(gl_renderer, physical_devices, is_powered_on, this)},
       enhancements_tab{std::make_unique<ConfigureEnhancements>(this)},
@@ -47,30 +49,34 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Cor
 
     ui->setupUi(this);
 
-    ui->tabWidget->addTab(general_tab.get(), tr("General"));
-    ui->tabWidget->addTab(system_tab.get(), tr("System"));
-    ui->tabWidget->addTab(input_tab.get(), tr("Input"));
-    ui->tabWidget->addTab(hotkeys_controller_tab.get(), tr("Controller Hotkeys"));
-    ui->tabWidget->addTab(hotkeys_tab.get(), tr("Keyboard Hotkeys"));
-    ui->tabWidget->addTab(graphics_tab.get(), tr("Graphics"));
-    ui->tabWidget->addTab(enhancements_tab.get(), tr("Enhancements"));
-    ui->tabWidget->addTab(layout_tab.get(), tr("Layout"));
-    ui->tabWidget->addTab(audio_tab.get(), tr("Audio"));
-    ui->tabWidget->addTab(camera_tab.get(), tr("Camera"));
-    ui->tabWidget->addTab(debug_tab.get(), tr("Debug"));
-    ui->tabWidget->addTab(storage_tab.get(), tr("Storage"));
-    ui->tabWidget->addTab(web_tab.get(), tr("Network"));
-    ui->tabWidget->addTab(ui_tab.get(), tr("UI"));
-
+    controls_page = new QWidget(this);
+    auto* const controls_layout = new QVBoxLayout(controls_page);
+    controls_layout->setContentsMargins({});
+    controls_layout->setSpacing(0);
+    controls_layout->addWidget(input_tab.get());
+    controls_layout->addWidget(hotkeys_tab.get());
     hotkeys_tab->Populate(registry);
-    hotkeys_controller_tab->Populate(registry);
+
+    // Lets the window be smaller than its largest page
+    for (QWidget* tab : std::initializer_list<QWidget*>{
+             general_tab.get(), system_tab.get(), controls_page, graphics_tab.get(),
+             enhancements_tab.get(), layout_tab.get(), audio_tab.get(), camera_tab.get(),
+             debug_tab.get(), storage_tab.get(), web_tab.get(), ui_tab.get()}) {
+        pages.emplace(tab, new PageScrollArea(tab, this));
+        ui->tabWidget->addTab(pages.at(tab), QString{});
+    }
+
     PopulateSelectionList();
 
     connect(ui_tab.get(), &ConfigureUi::LanguageChanged, this, &ConfigureDialog::OnLanguageChanged);
     connect(ui->selectorList, &QListWidget::itemSelectionChanged, this,
             &ConfigureDialog::UpdateVisibleTabs);
 
-    adjustSize();
+    connect(ui->buttonBox->button(QDialogButtonBox::Apply), &QPushButton::clicked, this,
+            &ConfigureDialog::ApplyRequested);
+
+    // With all pages in it, so that the size fits each of them if the screen is large enough
+    DialogFit::KeepOnScreen(this);
     ui->selectorList->setCurrentRow(0);
 
     // Set up used key list synchronisation
@@ -82,6 +88,12 @@ ConfigureDialog::ConfigureDialog(QWidget* parent, HotkeyRegistry& registry_, Cor
             &ConfigureHotkeys::OnClearBinding);
     connect(hotkeys_tab.get(), &ConfigureHotkeys::ClearInputBinding, input_tab.get(),
             &ConfigureInput::OnClearBinding);
+    connect(input_tab.get(), &ConfigureInput::ProfileChanged, hotkeys_tab.get(),
+            &ConfigureHotkeys::LoadControllerHotkeys);
+    connect(input_tab.get(), &ConfigureInput::HotkeysRequested, this,
+            [this] { pages.at(controls_page)->verticalScrollBar()->setValue(hotkeys_tab->y()); });
+    connect(hotkeys_tab.get(), &ConfigureHotkeys::ControllerChanged, input_tab.get(),
+            &ConfigureInput::LoadConfiguration);
     // Synchronise lists upon initialisation
     input_tab->EmitInputKeysChanged();
     hotkeys_tab->EmitHotkeysChanged();
@@ -110,7 +122,6 @@ void ConfigureDialog::ApplyConfiguration() {
     input_tab->ApplyConfiguration();
     input_tab->ApplyProfile();
     hotkeys_tab->ApplyConfiguration(registry);
-    hotkeys_controller_tab->ApplyConfiguration(registry);
     graphics_tab->ApplyConfiguration();
     enhancements_tab->ApplyConfiguration();
     layout_tab->ApplyConfiguration();
@@ -134,7 +145,7 @@ void ConfigureDialog::PopulateSelectionList() {
          {tr("System"), {system_tab.get(), camera_tab.get(), storage_tab.get()}},
          {tr("Graphics"), {enhancements_tab.get(), layout_tab.get(), graphics_tab.get()}},
          {tr("Audio"), {audio_tab.get()}},
-         {tr("Controls"), {input_tab.get(), hotkeys_controller_tab.get(), hotkeys_tab.get()}}}};
+         {tr("Controls"), {controls_page}}}};
 
     for (const auto& entry : items) {
         auto* const item = new QListWidgetItem(entry.first);
@@ -165,7 +176,6 @@ void ConfigureDialog::RetranslateUI() {
     system_tab->RetranslateUI();
     input_tab->RetranslateUI();
     hotkeys_tab->RetranslateUI();
-    hotkeys_controller_tab->RetranslateUI();
     graphics_tab->RetranslateUI();
     enhancements_tab->RetranslateUI();
     layout_tab->RetranslateUI();
@@ -183,25 +193,17 @@ void ConfigureDialog::UpdateVisibleTabs() {
         return;
 
     const std::map<QWidget*, QString> widgets = {
-        {general_tab.get(), tr("General")},
-        {system_tab.get(), tr("System")},
-        {input_tab.get(), tr("Input")},
-        {hotkeys_tab.get(), tr("Keyboard Hotkeys")},
-        {hotkeys_controller_tab.get(), tr("Controller Hotkeys")},
-        {enhancements_tab.get(), tr("Enhancements")},
-        {layout_tab.get(), tr("Layout")},
-        {graphics_tab.get(), tr("Advanced")},
-        {audio_tab.get(), tr("Audio")},
-        {camera_tab.get(), tr("Camera")},
-        {debug_tab.get(), tr("Debug")},
-        {storage_tab.get(), tr("Storage")},
-        {web_tab.get(), tr("Network")},
-        {ui_tab.get(), tr("UI")}};
+        {general_tab.get(), tr("General")}, {system_tab.get(), tr("System")},
+        {controls_page, tr("Controls")},    {enhancements_tab.get(), tr("Enhancements")},
+        {layout_tab.get(), tr("Layout")},   {graphics_tab.get(), tr("Advanced")},
+        {audio_tab.get(), tr("Audio")},     {camera_tab.get(), tr("Camera")},
+        {debug_tab.get(), tr("Debug")},     {storage_tab.get(), tr("Storage")},
+        {web_tab.get(), tr("Network")},     {ui_tab.get(), tr("UI")}};
 
     ui->tabWidget->clear();
 
     const QList<QWidget*> tabs = qvariant_cast<QList<QWidget*>>(items[0]->data(Qt::UserRole));
 
     for (const auto tab : tabs)
-        ui->tabWidget->addTab(tab, widgets.at(tab));
+        ui->tabWidget->addTab(pages.at(tab), widgets.at(tab));
 }

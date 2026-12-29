@@ -1,15 +1,17 @@
 // Copyright 2016-2026 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #pragma once
 
+#include <map>
 #include <memory>
 #include <span>
 #include <QDialog>
 #include <QString>
 
 class HotkeyRegistry;
+class PageScrollArea;
 
 namespace Ui {
 class ConfigureDialog;
@@ -23,7 +25,6 @@ class ConfigureGeneral;
 class ConfigureSystem;
 class ConfigureInput;
 class ConfigureHotkeys;
-class ConfigureControllerHotkeys;
 class ConfigureGraphics;
 class ConfigureLayout;
 class ConfigureEnhancements;
@@ -50,6 +51,8 @@ private slots:
 
 signals:
     void LanguageChanged(const QString& locale);
+    /// The settings should take effect, but the window stays open.
+    void ApplyRequested();
 
 private:
     void SetConfiguration();
@@ -66,7 +69,6 @@ private:
     std::unique_ptr<ConfigureSystem> system_tab;
     std::unique_ptr<ConfigureInput> input_tab;
     std::unique_ptr<ConfigureHotkeys> hotkeys_tab;
-    std::unique_ptr<ConfigureControllerHotkeys> hotkeys_controller_tab;
     std::unique_ptr<ConfigureGraphics> graphics_tab;
     std::unique_ptr<ConfigureEnhancements> enhancements_tab;
     std::unique_ptr<ConfigureLayout> layout_tab;
@@ -76,4 +78,10 @@ private:
     std::unique_ptr<ConfigureStorage> storage_tab;
     std::unique_ptr<ConfigureWeb> web_tab;
     std::unique_ptr<ConfigureUi> ui_tab;
+
+    /// Has the input and hotkeys tabs, so that everything for the controls is on one page
+    QWidget* controls_page;
+
+    /// What is shown for each of the tabs above
+    std::map<QWidget*, PageScrollArea*> pages;
 };

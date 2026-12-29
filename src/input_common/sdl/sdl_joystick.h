@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -63,6 +64,9 @@ public:
     // center signal as a release for the appropriate direction.
     // the empty string means we do not have anything currently stored as the pressed direction.
     std::string current_hat_down = "";
+
+    /// The activity count of the SDLState when it was connected or used last
+    std::atomic<u64> last_used = 0;
 
 private:
     struct State {

@@ -11,6 +11,7 @@
 #include <QVBoxLayout>
 #include "citra_qt/configuration/configure_motion_touch.h"
 #include "citra_qt/configuration/configure_touch_from_button.h"
+#include "citra_qt/util/dialog_fit.h"
 #include "common/logging/log.h"
 #include "input_common/main.h"
 #include "ui_configure_motion_touch.h"
@@ -123,6 +124,9 @@ ConfigureMotionTouch::ConfigureMotionTouch(QWidget* parent)
     SetConfiguration();
     UpdateUiDisplay();
     ConnectEvents();
+
+    DialogFit::ScrollContents(this);
+    DialogFit::KeepOnScreen(this);
 }
 
 ConfigureMotionTouch::~ConfigureMotionTouch() = default;

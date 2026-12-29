@@ -1,6 +1,6 @@
-// Copyright 2017-2024 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #include <fmt/ranges.h>
 #include "common/alignment.h"
@@ -262,13 +262,18 @@ void ExtraHID::SendHIDStatus() {
     } else {
         float x, y;
         std::tie(x, y) = c_stick->GetStatus();
+        const bool is_blocked = Input::is_console_input_blocked;
+        if (is_blocked) {
+            x = 0.0f;
+            y = 0.0f;
+        }
 
         response.c_stick.header.Assign(static_cast<u8>(ResponseID::PollHID));
         response.c_stick.c_stick_x.Assign(static_cast<u32>(C_STICK_CENTER + C_STICK_RADIUS * x));
         response.c_stick.c_stick_y.Assign(static_cast<u32>(C_STICK_CENTER + C_STICK_RADIUS * y));
         response.buttons.battery_level.Assign(0x1F);
-        response.buttons.zl_not_held.Assign(!zl->GetStatus());
-        response.buttons.zr_not_held.Assign(!zr->GetStatus());
+        response.buttons.zl_not_held.Assign(is_blocked || !zl->GetStatus());
+        response.buttons.zr_not_held.Assign(is_blocked || !zr->GetStatus());
         response.buttons.r_not_held.Assign(1);
         response.unknown = 0;
     }

@@ -129,6 +129,7 @@ static Common::ParamPackage SDLEventToButtonParamPackage(SDLState& state, const 
 
 static int SDLEventWatcher(void* userdata, SDL_Event* event) {
     SDLState* sdl_state = reinterpret_cast<SDLState*>(userdata);
+    sdl_state->TrackActivity(*event);
     switch (event->type) {
     case SDL_JOYAXISMOTION:
     case SDL_JOYHATMOTION:
@@ -390,6 +391,7 @@ void SDLState::InitJoystick(int joystick_index) {
         vec->emplace_back(joystick);
         joystick_map[guid] = vec;
         joystick_vector->emplace_back(joystick);
+        joystick->last_used = ++activity;
         return;
     }
 
@@ -399,12 +401,14 @@ void SDLState::InitJoystick(int joystick_index) {
     if (it != joystick_guid_list->end()) {
         (*it)->SetSDLJoystick(sdl_joystick, sdl_gamecontroller);
         joystick_vector->emplace_back(*it);
+        (*it)->last_used = ++activity;
         return;
     }
     const int port = static_cast<int>(joystick_guid_list->size());
     auto joystick = std::make_shared<SDLJoystick>(guid, port, sdl_joystick, sdl_gamecontroller);
     joystick_guid_list->emplace_back(joystick);
     joystick_vector->emplace_back(joystick);
+    joystick->last_used = ++activity;
 }
 
 void SDLState::CloseJoystick(SDL_JoystickID instance_id) {
@@ -412,6 +416,7 @@ void SDLState::CloseJoystick(SDL_JoystickID instance_id) {
     if (joystick) {
         LOG_DEBUG(Input, "Closing joystick with instance ID {}", instance_id);
         joystick->SetSDLJoystick(nullptr, nullptr);
+        ++activity;
     } else {
         LOG_DEBUG(Input, "Joystick with instance ID {} already closed or not found", instance_id);
     }
@@ -1267,6 +1272,65 @@ void SDLState::GetSystemBatteryState(float& percentage, bool& charging) {
     }
 
     charging = power_state != SDL_POWERSTATE_ON_BATTERY;
+}
+
+std::vector<ControllerInfo> SDLState::GetControllers() {
+    JoystickMapLock lock{joystick_map_mutex};
+    std::vector<ControllerInfo> controllers;
+    for (const auto& [guid, joysticks] : joystick_map) {
+        for (const auto& joystick : *joysticks) {
+            SDL_Joystick* sdl_joystick = joystick->GetSDLJoystick();
+            if (!sdl_joystick) {
+                continue;
+            }
+            SDL_GameController* controller = joystick->GetSDLGameController();
+            const char* name =
+                controller ? SDL_GameControllerName(controller) : SDL_JoystickName(sdl_joystick);
+            controllers.push_back({
+                .guid = guid,
+                .name = name ? name : "",
+                .is_gamepad = controller != nullptr,
+                .last_used = joystick->last_used,
+            });
+        }
+    }
+    return controllers;
+}
+
+u64 SDLState::GetActivity() const {
+    return activity;
+}
+
+void SDLState::TrackActivity(const SDL_Event& event) {
+    // Small movements are ignored, as a stick that is not used can cause them too
+    constexpr int AxisThreshold = 16384;
+
+    SDL_JoystickID id;
+    switch (event.type) {
+    case SDL_CONTROLLERBUTTONDOWN:
+        id = event.cbutton.which;
+        break;
+    case SDL_JOYBUTTONDOWN:
+        id = event.jbutton.which;
+        break;
+    case SDL_CONTROLLERAXISMOTION:
+        if (std::abs(event.caxis.value) < AxisThreshold) {
+            return;
+        }
+        id = event.caxis.which;
+        break;
+    case SDL_JOYHATMOTION:
+        if (event.jhat.value == SDL_HAT_CENTERED) {
+            return;
+        }
+        id = event.jhat.which;
+        break;
+    default:
+        return;
+    }
+    if (const auto joystick = GetSDLJoystickBySDLID(id)) {
+        joystick->last_used = ++activity;
+    }
 }
 
 } // namespace SDL

@@ -81,9 +81,6 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     configuration/configure_hotkeys.cpp
     configuration/configure_hotkeys.h
     configuration/configure_hotkeys.ui
-    configuration/configure_hotkeys_controller.cpp
-    configuration/configure_hotkeys_controller.h
-    configuration/configure_hotkeys_controller.ui
     configuration/configure_input.cpp
     configuration/configure_input.h
     configuration/configure_input.ui
@@ -142,6 +139,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     debugger/registers.ui
     debugger/wait_tree.cpp
     debugger/wait_tree.h
+    controller_profiles.cpp
+    controller_profiles.h
     discord.h
     fork_updater.cpp
     fork_updater.h
@@ -208,6 +207,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     util/achievement_icon.h
     util/clickable_label.cpp
     util/clickable_label.h
+    util/dialog_fit.cpp
+    util/dialog_fit.h
     util/graphics_device_info.cpp
     util/graphics_device_info.h
     util/sequence_dialog/sequence_dialog.cpp

@@ -251,6 +251,14 @@ BatteryState GetSystemBatteryState() {
 #endif
 }
 
+std::vector<ControllerInfo> GetControllers() {
+    return sdl ? sdl->GetControllers() : std::vector<ControllerInfo>{};
+}
+
+u64 GetControllerActivity() {
+    return sdl ? sdl->GetActivity() : 0;
+}
+
 namespace Polling {
 
 std::vector<std::unique_ptr<DevicePoller>> GetPollers(DeviceType type) {

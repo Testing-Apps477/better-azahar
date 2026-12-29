@@ -1,9 +1,10 @@
-// Copyright 2017 Citra Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #pragma once
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <tuple>
@@ -32,6 +33,12 @@ public:
     virtual ~Factory() = default;
     virtual std::unique_ptr<InputDeviceType> Create(const Common::ParamPackage&) = 0;
 };
+
+/**
+ * While this is set, the emulated console sees no button pressed, but the frontend can still read
+ * all devices. Used while a controller is being used for hotkeys.
+ */
+inline std::atomic<bool> is_console_input_blocked{false};
 
 namespace Impl {
 

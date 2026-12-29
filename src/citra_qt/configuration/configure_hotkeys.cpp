@@ -1,43 +1,231 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
+#include <algorithm>
+#include <array>
+#include <QFrame>
+#include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
-#include <QStandardItemModel>
+#include <QPushButton>
 #include "citra_qt/configuration/config.h"
 #include "citra_qt/configuration/configure_hotkeys.h"
+#include "citra_qt/controller_profiles.h"
 #include "citra_qt/hotkeys.h"
+#include "citra_qt/util/sequence_dialog/controller_sequence_dialog.h"
 #include "citra_qt/util/sequence_dialog/sequence_dialog.h"
+#include "common/param_package.h"
+#include "common/settings.h"
 #include "ui_configure_hotkeys.h"
 
-constexpr int name_column = 0;
-constexpr int hotkey_column = 1;
+namespace {
+
+struct Section {
+    const char* title;
+    std::vector<const char*> hotkeys;
+};
+
+/// The order of the list, with those that are used most at the top. Hotkeys that are missing here
+/// are added at the end.
+const std::array<Section, 8> sections{{
+    {QT_TRANSLATE_NOOP("ConfigureHotkeys", "Most Used"),
+     {"Open Quick Menu", "Save to Current Save State", "Load Current Save State",
+      "Previous Save State", "Next Save State", "Open Achievements", "Capture Screenshot",
+      "Toggle Turbo Mode", "Continue/Pause Emulation", "Stop Emulation"}},
+    {QT_TRANSLATE_NOOP("ConfigureHotkeys", "More Save States"),
+     {"Quick Save", "Quick Load", "Save to Oldest Non-Quicksave Slot",
+      "Load from Newest Non-Quicksave Slot"}},
+    {QT_TRANSLATE_NOOP("ConfigureHotkeys", "Speed"),
+     {"Turbo Mode (Hold)", "Enable Turbo", "Disable Turbo", "Toggle Per-Application Speed",
+      "Increase Speed Limit", "Decrease Speed Limit", "Advance Frame"}},
+    {QT_TRANSLATE_NOOP("ConfigureHotkeys", "Screen"),
+     {"Fullscreen", "Exit Fullscreen", "Toggle Screen Layout", "Swap Screens",
+      "Rotate Screens Upright", "Toggle 3D", "Increase 3D Factor", "Decrease 3D Factor",
+      "Toggle Custom Textures", "Toggle Texture Dumping"}},
+    {QT_TRANSLATE_NOOP("ConfigureHotkeys", "Sound"),
+     {"Audio Mute/Unmute", "Audio Volume Up", "Audio Volume Down"}},
+    {QT_TRANSLATE_NOOP("ConfigureHotkeys", "Application"),
+     {"Load File", "Restart Emulation", "Load Amiibo", "Remove Amiibo", "Configure",
+      "Configure Current Application", "Toggle Filter Bar", "Toggle Status Bar", "Exit Azahar"}},
+    {QT_TRANSLATE_NOOP("ConfigureHotkeys", "Multiplayer"),
+     {"Multiplayer Browse Public Rooms", "Multiplayer Create Room",
+      "Multiplayer Direct Connect to Room", "Multiplayer Show Current Room",
+      "Multiplayer Leave Room"}},
+    {QT_TRANSLATE_NOOP("ConfigureHotkeys", "Debugging"),
+     {"Debug Pause", "Debug Resume", "Debug Step", "Debug Schedule All", "Debug Unschedule All"}},
+}};
+constexpr const char* OtherSection = QT_TRANSLATE_NOOP("ConfigureHotkeys", "Other");
+constexpr const char* ControllerColumn = QT_TRANSLATE_NOOP("ConfigureHotkeys", "Controller");
+constexpr const char* KeyboardColumn = QT_TRANSLATE_NOOP("ConfigureHotkeys", "Keyboard");
+
+QStringList SplitButtons(const std::string& buttons) {
+    return QString::fromStdString(buttons).split(QStringLiteral("||"), Qt::SkipEmptyParts);
+}
+
+/// Which button or axis it is, without everything that can differ for the same one.
+QString GetButtonId(const QString& serialized) {
+    const Common::ParamPackage params{serialized.toStdString()};
+    std::string id = params.Get("engine", "");
+    for (const char* key : {"button", "hat", "axis", "direction"}) {
+        id += '/' + params.Get(key, "");
+    }
+    return QString::fromStdString(id);
+}
+
+/// The same for all buttons of a hotkey, in any order.
+QStringList GetButtonIds(const QStringList& buttons) {
+    QStringList ids;
+    std::ranges::transform(buttons, std::back_inserter(ids), GetButtonId);
+    ids.sort();
+    return ids;
+}
+
+} // namespace
 
 ConfigureHotkeys::ConfigureHotkeys(QWidget* parent)
     : QWidget(parent), ui(std::make_unique<Ui::ConfigureHotkeys>()) {
     ui->setupUi(this);
     setFocusPolicy(Qt::ClickFocus);
 
-    model = new QStandardItemModel(this);
-    model->setColumnCount(2);
-    model->setHorizontalHeaderLabels({tr("Action"), tr("Hotkey")});
+    connect(ui->buttonHotkeyButton, &QPushButton::clicked, this,
+            &ConfigureHotkeys::ConfigureHotkeyButton);
+    ui->buttonHotkeyButton->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->buttonHotkeyButton, &QPushButton::customContextMenuRequested, this, [this] {
+        ShowContextMenu(ui->buttonHotkeyButton, [this] {
+            Settings::values.current_input_profile.hotkey_button.clear();
+            SaveControllerHotkeys();
+        });
+    });
 
-    connect(ui->hotkey_list, &QTreeView::doubleClicked, this, &ConfigureHotkeys::Configure);
-    connect(ui->hotkey_list, &QTreeView::customContextMenuRequested, this,
-            &ConfigureHotkeys::PopupContextMenu);
-    ui->hotkey_list->setContextMenuPolicy(Qt::CustomContextMenu);
-    ui->hotkey_list->setModel(model);
-
-    ui->hotkey_list->setColumnWidth(0, 300);
-    ui->hotkey_list->resizeColumnToContents(hotkey_column);
-
-    connect(ui->button_restore_defaults, &QPushButton::clicked, this,
-            &ConfigureHotkeys::RestoreDefaults);
-    connect(ui->button_clear_all, &QPushButton::clicked, this, &ConfigureHotkeys::ClearAll);
+    connect(ui->buttonControllerDefaults, &QPushButton::clicked, this, [this] {
+        ControllerProfiles::LoadDefaultHotkeys(Settings::values.current_input_profile);
+        SaveControllerHotkeys();
+    });
+    connect(ui->buttonControllerClear, &QPushButton::clicked, this, [this] {
+        Settings::values.current_input_profile.hotkeys.clear();
+        SaveControllerHotkeys();
+    });
+    connect(ui->buttonKeyboardDefaults, &QPushButton::clicked, this,
+            &ConfigureHotkeys::RestoreDefaultKeys);
+    connect(ui->buttonKeyboardClear, &QPushButton::clicked, this, &ConfigureHotkeys::ClearKeys);
 }
 
 ConfigureHotkeys::~ConfigureHotkeys() = default;
+
+QLabel* ConfigureHotkeys::AddHeader(int row, int column) {
+    auto* const label = new QLabel(this);
+    QFont font = label->font();
+    font.setBold(true);
+    label->setFont(font);
+    label->setContentsMargins(0, 10, 0, 0);
+    if (column != 0) {
+        label->setAlignment(Qt::AlignHCenter | Qt::AlignBottom);
+    }
+    ui->grid->addWidget(label, row, column);
+    return label;
+}
+
+void ConfigureHotkeys::UpdateHeaders() {
+    for (const auto& [label, text] : headers) {
+        label->setText(tr(text));
+    }
+}
+
+void ConfigureHotkeys::Populate(const HotkeyRegistry& registry) {
+    int grid_row = ui->grid->rowCount();
+
+    const auto add_header = [&](const char* title) {
+        headers.emplace_back(AddHeader(grid_row, 0), title);
+        headers.emplace_back(AddHeader(grid_row, 1), ControllerColumn);
+        headers.emplace_back(AddHeader(grid_row, 2), KeyboardColumn);
+        ++grid_row;
+    };
+    const auto add_row = [&](const QString& group, const QString& name, const Hotkey& hotkey) {
+        const int index = static_cast<int>(rows.size());
+        auto* const controller_button = new QPushButton(this);
+        auto* const keyboard_button = new QPushButton(this);
+        for (auto* button : {controller_button, keyboard_button}) {
+            button->setContextMenuPolicy(Qt::CustomContextMenu);
+        }
+        connect(controller_button, &QPushButton::clicked, this,
+                [this, index] { ConfigureButtons(index); });
+        connect(controller_button, &QPushButton::customContextMenuRequested, this, [this, index] {
+            ShowContextMenu(rows[index].controller_button, [this, index] {
+                Settings::values.current_input_profile.hotkeys.erase(
+                    rows[index].name.toStdString());
+                SaveControllerHotkeys();
+            });
+        });
+        connect(keyboard_button, &QPushButton::clicked, this,
+                [this, index] { ConfigureKey(index); });
+        connect(keyboard_button, &QPushButton::customContextMenuRequested, this, [this, index] {
+            ShowContextMenu(
+                rows[index].keyboard_button,
+                [this, index] {
+                    SetKey(index, {});
+                    EmitHotkeysChanged();
+                },
+                [this, index] { RestoreKey(index); });
+        });
+
+        ui->grid->addWidget(new QLabel(name, this), grid_row, 0);
+        ui->grid->addWidget(controller_button, grid_row, 1);
+        ui->grid->addWidget(keyboard_button, grid_row, 2);
+        ++grid_row;
+        rows.push_back({group, name, {}, controller_button, keyboard_button});
+        SetKey(index, hotkey.keyseq);
+    };
+
+    for (const auto& section : sections) {
+        bool has_header = false;
+        for (const char* hotkey_name : section.hotkeys) {
+            const QString name = QString::fromUtf8(hotkey_name);
+            for (const auto& [group, hotkeys] : registry.hotkey_groups) {
+                const auto it = hotkeys.find(name);
+                if (it == hotkeys.end()) {
+                    continue;
+                }
+                if (!std::exchange(has_header, true)) {
+                    add_header(section.title);
+                }
+                add_row(group, name, it->second);
+            }
+        }
+    }
+    bool has_header = false;
+    for (const auto& [group, hotkeys] : registry.hotkey_groups) {
+        for (const auto& [name, hotkey] : hotkeys) {
+            if (std::ranges::find(rows, name, &Row::name) != rows.end()) {
+                continue;
+            }
+            if (!std::exchange(has_header, true)) {
+                add_header(OtherSection);
+            }
+            add_row(group, name, hotkey);
+        }
+    }
+
+    UpdateHeaders();
+    LoadControllerHotkeys();
+}
+
+void ConfigureHotkeys::ShowContextMenu(QPushButton* button, const std::function<void()>& clear,
+                                       const std::function<void()>& restore) {
+    QMenu context_menu;
+    context_menu.addAction(tr("Clear"), this, clear);
+    if (restore) {
+        context_menu.addAction(tr("Restore Default"), this, restore);
+    }
+    context_menu.exec(QCursor::pos());
+}
+
+// Keyboard
+
+void ConfigureHotkeys::SetKey(int row, const QKeySequence& keyseq) {
+    rows[row].keyseq = keyseq;
+    rows[row].keyboard_button->setText(keyseq.toString(QKeySequence::NativeText));
+}
 
 void ConfigureHotkeys::EmitHotkeysChanged() {
     emit HotkeysChanged(GetUsedKeyList());
@@ -45,38 +233,14 @@ void ConfigureHotkeys::EmitHotkeysChanged() {
 
 QMap<QKeySequence, ConfigureInput::InputBinding> ConfigureHotkeys::GetUsedKeyList() const {
     QMap<QKeySequence, ConfigureInput::InputBinding> list;
-    for (int r = 0; r < model->rowCount(); r++) {
-        QStandardItem* parent = model->item(r, 0);
-        for (int r2 = 0; r2 < parent->rowCount(); r2++) {
-            QStandardItem* keyseq = parent->child(r2, 1);
-            auto seq = QKeySequence::fromString(keyseq->text(), QKeySequence::NativeText);
-            if (seq.count() == 1 &&
-                seq[0].keyboardModifiers() == Qt::KeyboardModifier::NoModifier) {
-                auto binding = ConfigureInput::InputBinding(
-                    ConfigureInput::InputBindingType::Hotkey, parent->child(r2, 0)->text(), r2);
-                list[seq] = binding;
-            }
+    for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+        const auto& seq = rows[i].keyseq;
+        if (seq.count() == 1 && seq[0].keyboardModifiers() == Qt::KeyboardModifier::NoModifier) {
+            list[seq] = ConfigureInput::InputBinding(ConfigureInput::InputBindingType::Hotkey,
+                                                     rows[i].name, i);
         }
     }
     return list;
-}
-
-void ConfigureHotkeys::Populate(const HotkeyRegistry& registry) {
-    for (const auto& group : registry.hotkey_groups) {
-        QStandardItem* parent_item = new QStandardItem(group.first);
-        parent_item->setEditable(false);
-        for (const auto& hotkey : group.second) {
-            QStandardItem* action = new QStandardItem(hotkey.first);
-            QStandardItem* keyseq =
-                new QStandardItem(hotkey.second.keyseq.toString(QKeySequence::NativeText));
-            action->setEditable(false);
-            keyseq->setEditable(false);
-            parent_item->appendRow({action, keyseq});
-        }
-        model->appendRow(parent_item);
-    }
-
-    ui->hotkey_list->expandAll();
 }
 
 void ConfigureHotkeys::OnInputKeysChanged(
@@ -84,16 +248,7 @@ void ConfigureHotkeys::OnInputKeysChanged(
     input_keys_list = new_key_list;
 }
 
-void ConfigureHotkeys::Configure(QModelIndex index) {
-    if (!index.parent().isValid()) {
-        return;
-    }
-
-    // Swap to the hotkey column
-    index = index.sibling(index.row(), hotkey_column);
-
-    const auto previous_key = model->data(index);
-
+void ConfigureHotkeys::ConfigureKey(int row) {
     SequenceDialog hotkey_dialog{this};
 
     const int return_code = hotkey_dialog.exec();
@@ -105,29 +260,14 @@ void ConfigureHotkeys::Configure(QModelIndex index) {
 
     // Check for turbo/per-game speed conflict. Needed to prevent the user from binding both hotkeys
     // to the same action. Which cuases problems resetting the frame limit.to the inititla value.
-    const QString current_action =
-        model->data(model->index(index.row(), 0, index.parent())).toString();
-    const bool is_turbo = current_action == tr("Toggle Turbo Mode");
-    const bool is_per_game = current_action == tr("Toggle Per-Application Speed");
-
-    if (is_turbo || is_per_game) {
-        QString other_action =
-            is_turbo ? tr("Toggle Per-Application Speed") : tr("Toggle Turbo Mode");
-        QKeySequence other_sequence;
-
-        for (int r = 0; r < model->rowCount(); ++r) {
-            const QStandardItem* const parent = model->item(r, 0);
-            for (int r2 = 0; r2 < parent->rowCount(); ++r2) {
-                if (parent->child(r2, 0)->text() == other_action) {
-                    other_sequence = QKeySequence::fromString(
-                        parent->child(r2, hotkey_column)->text(), QKeySequence::NativeText);
-                    break;
-                }
-            }
-        }
+    const QString turbo = QStringLiteral("Toggle Turbo Mode");
+    const QString per_game = QStringLiteral("Toggle Per-Application Speed");
+    if (rows[row].name == turbo || rows[row].name == per_game) {
+        const auto other =
+            std::ranges::find(rows, rows[row].name == turbo ? per_game : turbo, &Row::name);
 
         // Show warning if either hotkey is already set
-        if (!key_sequence.isEmpty() && !other_sequence.isEmpty()) {
+        if (other != rows.end() && !other->keyseq.isEmpty()) {
             QMessageBox::warning(this, tr("Conflicting Hotkeys"),
                                  tr("The per-application speed and turbo speed hotkeys cannot be "
                                     "bound at the same time."));
@@ -135,7 +275,7 @@ void ConfigureHotkeys::Configure(QModelIndex index) {
         }
     }
 
-    if (key_sequence_used && key_sequence != QKeySequence(previous_key.toString())) {
+    if (key_sequence_used && key_sequence != rows[row].keyseq) {
         auto response = QMessageBox::information(
             this, tr("Combination Already Bound"),
             tr("This key combination is already bound to the '%1' input.\n\n"
@@ -144,141 +284,181 @@ void ConfigureHotkeys::Configure(QModelIndex index) {
             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
         if (response == QMessageBox::No) {
             return;
+        }
+        if (current_binding.binding_type == ConfigureInput::InputBindingType::Hotkey) {
+            SetKey(current_binding.index, {});
         } else {
-            if (current_binding.binding_type == ConfigureInput::InputBindingType::Hotkey) {
-                model->setData(index.sibling(current_binding.index, hotkey_column),
-                               QStringLiteral(""));
-            } else {
-                emit ClearInputBinding(current_binding);
-            }
+            emit ClearInputBinding(current_binding);
         }
     }
 
-    model->setData(index, key_sequence.toString(QKeySequence::NativeText));
+    SetKey(row, key_sequence);
     EmitHotkeysChanged();
 }
 
 void ConfigureHotkeys::OnClearBinding(ConfigureInput::InputBinding hotkey_to_clear) {
-    const auto index = ui->hotkey_list->currentIndex();
     if (hotkey_to_clear.binding_type == ConfigureInput::InputBindingType::Hotkey) {
-        model->setData(index.sibling(hotkey_to_clear.index, hotkey_column), QStringLiteral(""));
+        SetKey(hotkey_to_clear.index, {});
     }
     EmitHotkeysChanged();
 }
 
 std::pair<bool, ConfigureInput::InputBinding> ConfigureHotkeys::IsUsedKey(
     QKeySequence key_sequence) const {
-    if (key_sequence == QKeySequence::fromString(QStringLiteral(""), QKeySequence::NativeText)) {
-        return std::make_pair(false, ConfigureInput::InputBinding{
-                                         ConfigureInput::InputBindingType::Empty, QString(), -1});
+    const ConfigureInput::InputBinding nothing{ConfigureInput::InputBindingType::Empty, QString(),
+                                               -1};
+    if (key_sequence.isEmpty()) {
+        return {false, nothing};
     }
-
     if (input_keys_list.contains(key_sequence)) {
-        return std::make_pair(true, input_keys_list[key_sequence]);
+        return {true, input_keys_list[key_sequence]};
     }
-
-    for (int r = 0; r < model->rowCount(); ++r) {
-        const QStandardItem* const parent = model->item(r, 0);
-
-        for (int r2 = 0; r2 < parent->rowCount(); ++r2) {
-            const QStandardItem* const key_seq_item = parent->child(r2, hotkey_column);
-            const auto key_seq_str = key_seq_item->text();
-            const auto key_seq = QKeySequence::fromString(key_seq_str, QKeySequence::NativeText);
-
-            if (key_sequence == key_seq) {
-                return std::make_pair(
-                    true, ConfigureInput::InputBinding{ConfigureInput::InputBindingType::Hotkey,
-                                                       parent->child(r2, 0)->text(), r2});
-            }
-        }
+    const auto it = std::ranges::find(rows, key_sequence, &Row::keyseq);
+    if (it == rows.end()) {
+        return {false, nothing};
     }
-
-    return std::make_pair(false,
-                          ConfigureInput::InputBinding{ConfigureInput::InputBindingType::Empty,
-                                                       QStringLiteral(""), -1});
+    return {true, ConfigureInput::InputBinding{ConfigureInput::InputBindingType::Hotkey, it->name,
+                                               static_cast<int>(it - rows.begin())}};
 }
 
 void ConfigureHotkeys::ApplyConfiguration(HotkeyRegistry& registry) {
-    for (int key_id = 0; key_id < model->rowCount(); key_id++) {
-        QStandardItem* parent = model->item(key_id, 0);
-        for (int key_column_id = 0; key_column_id < parent->rowCount(); key_column_id++) {
-            const QStandardItem* action = parent->child(key_column_id, name_column);
-            const QStandardItem* keyseq = parent->child(key_column_id, hotkey_column);
-            for (auto& [group, sub_actions] : registry.hotkey_groups) {
-                if (group != parent->text())
-                    continue;
-                for (auto& [action_name, hotkey] : sub_actions) {
-                    if (action_name != action->text())
-                        continue;
-                    hotkey.keyseq = QKeySequence(keyseq->text());
-                }
-            }
-        }
+    for (const auto& row : rows) {
+        registry.hotkey_groups[row.group][row.name].keyseq = row.keyseq;
     }
-
     registry.SaveHotkeys();
 }
 
-void ConfigureHotkeys::RestoreDefaults() {
-    for (int r = 0; r < model->rowCount(); ++r) {
-        const QStandardItem* parent = model->item(r, 0);
+static QKeySequence GetDefaultKey(const QString& name) {
+    const auto it = std::ranges::find(QtConfig::default_hotkeys, name, &UISettings::Shortcut::name);
+    return it == QtConfig::default_hotkeys.end()
+               ? QKeySequence{}
+               : QKeySequence::fromString(it->shortcut.keyseq, QKeySequence::PortableText);
+}
 
-        for (int r2 = 0; r2 < parent->rowCount(); ++r2) {
-            model->item(r, 0)
-                ->child(r2, hotkey_column)
-                ->setText(QtConfig::default_hotkeys[r2].shortcut.keyseq);
-        }
+void ConfigureHotkeys::RestoreDefaultKeys() {
+    for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+        SetKey(i, GetDefaultKey(rows[i].name));
     }
     EmitHotkeysChanged();
 }
 
-void ConfigureHotkeys::ClearAll() {
-    for (int r = 0; r < model->rowCount(); ++r) {
-        const QStandardItem* parent = model->item(r, 0);
-
-        for (int r2 = 0; r2 < parent->rowCount(); ++r2) {
-            model->item(r, 0)->child(r2, hotkey_column)->setText(QString{});
-        }
+void ConfigureHotkeys::ClearKeys() {
+    for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+        SetKey(i, {});
     }
     EmitHotkeysChanged();
 }
 
-void ConfigureHotkeys::PopupContextMenu(const QPoint& menu_location) {
-    const auto index = ui->hotkey_list->indexAt(menu_location);
-    if (!index.parent().isValid()) {
-        return;
-    }
+void ConfigureHotkeys::RestoreKey(int row) {
+    const QKeySequence key_sequence = GetDefaultKey(rows[row].name);
+    const auto [key_sequence_used, used_action] = IsUsedKey(key_sequence);
 
-    QMenu context_menu;
-    QAction* restore_default = context_menu.addAction(tr("Restore Default"));
-    QAction* clear = context_menu.addAction(tr("Clear"));
-
-    const auto hotkey_index = index.sibling(index.row(), hotkey_column);
-    connect(restore_default, &QAction::triggered, this,
-            [this, hotkey_index] { RestoreHotkey(hotkey_index); });
-    connect(clear, &QAction::triggered, this,
-            [this, hotkey_index] { model->setData(hotkey_index, QString{}); });
-
-    context_menu.exec(ui->hotkey_list->viewport()->mapToGlobal(menu_location));
-}
-
-void ConfigureHotkeys::RestoreHotkey(QModelIndex index) {
-    const QKeySequence& default_key_sequence = QKeySequence::fromString(
-        QtConfig::default_hotkeys[index.row()].shortcut.keyseq, QKeySequence::NativeText);
-    const auto [key_sequence_used, used_action] = IsUsedKey(default_key_sequence);
-
-    if (key_sequence_used && default_key_sequence != QKeySequence(model->data(index).toString())) {
+    if (key_sequence_used && key_sequence != rows[row].keyseq) {
         QMessageBox::warning(
             this, tr("Failed to Restore"),
             tr("Unable to restore the default binding for this hotkey, as it's already "
                "bound to the '%1' input.")
                 .arg(used_action.name));
     } else {
-        model->setData(index, default_key_sequence.toString(QKeySequence::NativeText));
+        SetKey(row, key_sequence);
     }
     EmitHotkeysChanged();
 }
 
+// Controller
+
+void ConfigureHotkeys::LoadControllerHotkeys() {
+    const auto& profile = Settings::values.current_input_profile;
+    const QStringList hotkey_button = SplitButtons(profile.hotkey_button);
+    ui->buttonHotkeyButton->setText(
+        hotkey_button.isEmpty() || !Common::ParamPackage{profile.hotkey_button}.Has("engine")
+            ? tr("None")
+            : HotkeyRegistry::SequenceToString(hotkey_button[0]));
+    for (const auto& row : rows) {
+        const auto it = profile.hotkeys.find(row.name.toStdString());
+        row.controller_button->setText(
+            it == profile.hotkeys.end()
+                ? QString{}
+                : HotkeyRegistry::SequenceToString(QString::fromStdString(it->second)));
+    }
+    ui->buttonControllerDefaults->setEnabled(ControllerProfiles::IsGamepad(profile));
+}
+
+void ConfigureHotkeys::SaveControllerHotkeys() {
+    ControllerProfiles::ApplyMappingType(Settings::values.current_input_profile);
+    Settings::SaveProfile(Settings::values.current_input_profile_index);
+    LoadControllerHotkeys();
+}
+
+QStringList ConfigureHotkeys::AskForButtons() {
+    ControllerSequenceDialog hotkey_dialog{this};
+    if (hotkey_dialog.exec() == QDialog::Rejected) {
+        return {};
+    }
+    const QStringList buttons = SplitButtons(hotkey_dialog.GetSequence().toStdString());
+    const auto& profile = Settings::values.current_input_profile;
+    const std::string old_controller = profile.controller_guid;
+    const bool should_map =
+        !buttons.isEmpty() &&
+        ControllerProfiles::PrepareForInput(Common::ParamPackage{buttons[0].toStdString()}, this);
+    if (profile.controller_guid != old_controller) {
+        LoadControllerHotkeys();
+        emit ControllerChanged();
+    }
+    return should_map ? buttons : QStringList{};
+}
+
+void ConfigureHotkeys::ConfigureButtons(int row) {
+    QStringList buttons = AskForButtons();
+    if (buttons.isEmpty()) {
+        return;
+    }
+
+    auto& profile = Settings::values.current_input_profile;
+    // It has to be held anyway
+    const QString hotkey_button = GetButtonId(QString::fromStdString(profile.hotkey_button));
+    const auto is_hotkey_button = [&hotkey_button](const QString& button) {
+        return GetButtonId(button) == hotkey_button;
+    };
+    if (!profile.hotkey_button.empty()) {
+        buttons.removeIf(is_hotkey_button);
+        if (buttons.isEmpty()) {
+            QMessageBox::information(
+                this, tr("Hotkey Button"),
+                tr("This is the button that you hold for hotkeys. Choose another one."));
+            return;
+        }
+    }
+
+    const std::string name = rows[row].name.toStdString();
+    const auto same = std::ranges::find_if(profile.hotkeys, [&](const auto& hotkey) {
+        return hotkey.first != name &&
+               GetButtonIds(SplitButtons(hotkey.second)) == GetButtonIds(buttons);
+    });
+    if (same != profile.hotkeys.end()) {
+        if (QMessageBox::question(this, tr("Button Already Used"),
+                                  tr("This is already used for \"%1\". Use it for \"%2\" instead?")
+                                      .arg(QString::fromStdString(same->first), rows[row].name)) !=
+            QMessageBox::Yes) {
+            return;
+        }
+        profile.hotkeys.erase(same);
+    }
+    profile.hotkeys[name] = buttons.join(QStringLiteral("||")).toStdString();
+    SaveControllerHotkeys();
+}
+
+void ConfigureHotkeys::ConfigureHotkeyButton() {
+    const QStringList buttons = AskForButtons();
+    if (buttons.isEmpty()) {
+        return;
+    }
+    Settings::values.current_input_profile.hotkey_button = buttons[0].toStdString();
+    SaveControllerHotkeys();
+}
+
 void ConfigureHotkeys::RetranslateUI() {
     ui->retranslateUi(this);
+    UpdateHeaders();
+    LoadControllerHotkeys();
 }

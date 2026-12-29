@@ -31,7 +31,6 @@ struct Hotkey {
 class HotkeyRegistry final {
 public:
     friend class ConfigureHotkeys;
-    friend class ConfigureControllerHotkeys;
 
     explicit HotkeyRegistry();
     ~HotkeyRegistry();
@@ -55,9 +54,10 @@ public:
     void SaveHotkeys();
 
     /**
-     * Updates the button devices for a hotkey based on the controller_keyseq value
+     * Loads the buttons of the controller from the current input profile. Hotkeys that are being
+     * held are released.
      */
-    void UpdateControllerHotkey(QString name, Hotkey& hk);
+    void LoadControllerHotkeys();
 
     /**
      * Returns a QShortcut object whose activated() signal can be connected to other QObjects'
@@ -118,6 +118,8 @@ public:
 private:
     using HotkeyMap = std::map<QString, Hotkey>;
     using HotkeyGroupMap = std::map<QString, HotkeyMap>;
+
+    void UpdateControllerHotkey(const QString& name, Hotkey& hk);
 
     HotkeyGroupMap hotkey_groups;
 };

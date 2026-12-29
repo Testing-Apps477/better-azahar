@@ -1,4 +1,8 @@
-﻿// SPDX-FileCopyrightText: Copyright 2020 yuzu Emulator Project
+// Copyright 2022-2026 Citra Emulator Project / Azahar Emulator Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
+
+// SPDX-FileCopyrightText: Copyright 2020 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #pragma once
@@ -58,6 +62,7 @@ private:
     void HandleAcceptedEvent();
 
     void HandleApplyButtonClicked();
+    bool IsCheatTabSelected() const;
 
     std::unique_ptr<Ui::ConfigurePerGame> ui;
     std::string filename;

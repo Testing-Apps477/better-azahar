@@ -1,6 +1,6 @@
 // Copyright 2017-2026 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #pragma once
 
@@ -64,6 +64,9 @@ public slots:
     void OnClearBinding(ConfigureInput::InputBinding binding);
 
 signals:
+    /// The current profile is another one, or was changed other than by mapping its buttons.
+    void ProfileChanged();
+    void HotkeysRequested();
     void InputKeysChanged(QMap<QKeySequence, ConfigureInput::InputBinding> new_key_list);
     void ClearHotkey(ConfigureInput::InputBinding hotkey_to_clear);
 
@@ -73,6 +76,7 @@ private:
 
     std::unique_ptr<QTimer> timeout_timer;
     std::unique_ptr<QTimer> poll_timer;
+    std::unique_ptr<QTimer> controller_timer;
 
     /// This will be the the setting function when an input is awaiting configuration.
     std::optional<std::function<void(const Common::ParamPackage&)>> input_setter;
@@ -121,6 +125,8 @@ private:
     InputBinding GetMapping(const Common::ParamPackage& param);
 
     void ClearBinding(InputBinding binding);
+    /// Has to be called before something is mapped. Returns whether it should be.
+    bool PrepareForInput(const Common::ParamPackage& params);
     void SetBinding(InputBinding binding, const Common::ParamPackage& params);
     bool CheckForDuplicateMap(const Common::ParamPackage& params, InputBinding this_binding);
     void MapFromButton(const Common::ParamPackage& params);
@@ -154,6 +160,14 @@ private:
     void NewProfile();
     void DeleteProfile();
     void RenameProfile();
+    /// Fills the list of profiles with those in the settings, and selects the current one.
+    void UpdateProfileList();
+    /// Fills the list of controllers with those that are connected or have a profile.
+    void UpdateControllerList();
+    /// Makes the profile one for the controller that is selected.
+    void ChangeController();
+    /// Looks for controllers that were connected.
+    void CheckControllers();
 
     bool IsProfileNameDuplicate(const QString& name) const;
     void WarnProposedProfileNameIsDuplicate();

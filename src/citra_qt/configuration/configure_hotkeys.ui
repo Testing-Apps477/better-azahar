@@ -2,66 +2,81 @@
 <ui version="4.0">
  <class>ConfigureHotkeys</class>
  <widget class="QWidget" name="ConfigureHotkeys">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>363</width>
-    <height>388</height>
-   </rect>
-  </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
-    <layout class="QHBoxLayout" name="horizontalLayout">
-     <item>
-      <widget class="QLabel" name="label_2">
-       <property name="text">
-        <string>Double-click on a binding to change it.</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="horizontalSpacer">
-       <property name="orientation">
-        <enum>Qt::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-     <item>
-      <widget class="QPushButton" name="button_clear_all">
-       <property name="text">
-        <string>Clear All</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="button_restore_defaults">
-       <property name="text">
-        <string>Restore Defaults</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <layout class="QVBoxLayout" name="verticalLayout_2">
-     <item>
-      <widget class="QTreeView" name="hotkey_list">
-       <property name="editTriggers">
-        <set>QAbstractItemView::NoEditTriggers</set>
-       </property>
-       <property name="sortingEnabled">
-        <bool>false</bool>
-       </property>
-      </widget>
-     </item>
-    </layout>
+    <widget class="QGroupBox" name="hotkeysGroup">
+     <property name="title">
+      <string>Hotkeys</string>
+     </property>
+     <layout class="QVBoxLayout" name="groupLayout">
+      <item>
+       <widget class="QLabel" name="labelInfo">
+        <property name="text">
+         <string>Click a button to change it, right-click it to clear it. The controller hotkeys belong to the controller profile above, the keyboard ones always work.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="resetLayout">
+        <item>
+         <widget class="QPushButton" name="buttonControllerDefaults">
+          <property name="text">
+           <string>Controller Defaults</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="buttonControllerClear">
+          <property name="text">
+           <string>Clear Controller</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="buttonKeyboardDefaults">
+          <property name="text">
+           <string>Keyboard Defaults</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="buttonKeyboardClear">
+          <property name="text">
+           <string>Clear Keyboard</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QGridLayout" name="grid" columnstretch="5,4,4">
+        <item row="0" column="0">
+         <widget class="QLabel" name="labelHotkeyButton">
+          <property name="text">
+           <string>Hotkey button (hold)</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="QPushButton" name="buttonHotkeyButton"/>
+        </item>
+        <item row="1" column="0" colspan="3">
+         <widget class="QLabel" name="labelHotkeyButtonInfo">
+          <property name="text">
+           <string>Hold it on the controller and press one of the buttons below. The game doesn't see them in the meantime. A quick press of the hotkey button still goes to the game. Without a hotkey button, the buttons below work on their own.</string>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
    </item>
   </layout>
  </widget>

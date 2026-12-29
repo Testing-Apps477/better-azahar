@@ -224,10 +224,8 @@ struct Values {
 
     bool shortcut_already_warned = false;
 
-    // this isn't really a UI setting, but it's a citra_qt exclusive setting so here we are
-    Settings::Setting<Settings::InputMappingType> controller_hotkey_maptype{
-        Settings::InputMappingType::AllControllers,
-        Settings::QKeys::controller_hotkey_maptype.toStdString()};
+    /// Loads the input profile of the controller that is used
+    bool auto_switch_profiles = true;
 };
 
 extern Values values;

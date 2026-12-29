@@ -904,6 +904,29 @@ void System::Reset() {
         Load(*m_emu_window, m_filepath, m_secondary_window);
 }
 
+void System::ReloadInputDevices() {
+    if (!IsPoweredOn()) {
+        return;
+    }
+
+    auto hid = Service::HID::GetModule(*this);
+    if (hid) {
+        hid->ReloadInputDevices();
+    }
+
+    auto apt = Service::APT::GetModule(*this);
+    if (apt) {
+        apt->GetAppletManager()->ReloadInputDevices();
+    }
+
+    auto ir_user = service_manager->GetService<Service::IR::IR_USER>("ir:USER");
+    if (ir_user)
+        ir_user->ReloadInputDevices();
+    auto ir_rst = service_manager->GetService<Service::IR::IR_RST>("ir:rst");
+    if (ir_rst)
+        ir_rst->ReloadInputDevices();
+}
+
 void System::ApplySettings() {
 #ifdef ENABLE_GDBSTUB
     if (override_gdb_port != -1) {
@@ -932,22 +955,7 @@ void System::ApplySettings() {
         kernel->GetSharedPageHandler().SetHeadphonesConnected(
             Settings::values.simulate_headphones_plugged.GetValue());
 
-        auto hid = Service::HID::GetModule(*this);
-        if (hid) {
-            hid->ReloadInputDevices();
-        }
-
-        auto apt = Service::APT::GetModule(*this);
-        if (apt) {
-            apt->GetAppletManager()->ReloadInputDevices();
-        }
-
-        auto ir_user = service_manager->GetService<Service::IR::IR_USER>("ir:USER");
-        if (ir_user)
-            ir_user->ReloadInputDevices();
-        auto ir_rst = service_manager->GetService<Service::IR::IR_RST>("ir:rst");
-        if (ir_rst)
-            ir_rst->ReloadInputDevices();
+        ReloadInputDevices();
 
         auto cam = Service::CAM::GetModule(*this);
         if (cam) {
