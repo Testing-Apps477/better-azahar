@@ -29,10 +29,12 @@ constexpr s64 CheckIntervalTicks = BASE_CLOCK_RATE_ARM11 / 10;
 /// Parts of a save can still be empty for a moment after it is loaded.
 constexpr u32 SettledSaveChecks = 50;
 constexpr u32 ProgressVersion = 1;
+/// Larger targets are split into this many steps, as reporting every single one would never end.
+constexpr s64 ProgressSteps = 20;
 
 struct SavedProgress {
     std::map<std::string, s64> unlocked;
-    std::optional<s64> completion_time;
+    std::map<std::string, s64> completion_times;
     std::set<std::string> disabled_patches;
     std::set<std::string> waiting_after_reset;
 };
@@ -44,7 +46,10 @@ SavedProgress ParseProgress(const std::string& text) {
     }
     SavedProgress progress{.unlocked = json.at("unlocked").get<std::map<std::string, s64>>()};
     if (const auto it = json.find("completed"); it != json.end()) {
-        progress.completion_time = it->get<s64>();
+        progress.completion_times.emplace("", it->get<s64>());
+    }
+    if (const auto it = json.find("completed_subsets"); it != json.end()) {
+        progress.completion_times.merge(it->get<std::map<std::string, s64>>());
     }
     if (const auto it = json.find("disabled_patches"); it != json.end()) {
         progress.disabled_patches = it->get<std::set<std::string>>();
@@ -89,6 +94,14 @@ void AchievementEngine::SetCompletionCallback(CompletionCallback callback) {
     completion_callback = std::move(callback);
 }
 
+void AchievementEngine::SetTrackingCallback(TrackingCallback callback) {
+    tracking_callback = std::move(callback);
+}
+
+void AchievementEngine::SetProgressCallback(ProgressCallback callback) {
+    progress_callback = std::move(callback);
+}
+
 void AchievementEngine::Load(u64 title_id_) {
     std::scoped_lock lock{mutex};
     title_id = title_id_;
@@ -96,7 +109,8 @@ void AchievementEngine::Load(u64 title_id_) {
     load_error.clear();
     states.clear();
     unlocked.clear();
-    completion_time.reset();
+    completion_times.clear();
+    tracking_reported = false;
     disabled_patches.clear();
     waiting_after_reset.clear();
     patch_statuses.clear();
@@ -131,9 +145,10 @@ void AchievementEngine::Load(u64 title_id_) {
     states.resize(set->achievements.size());
     patch_statuses.resize(set->patches.size());
     LoadProgress();
-    if (!IsSetUnlocked()) {
-        completion_time.reset();
-    }
+    std::erase_if(completion_times, [this](const auto& entry) {
+        const auto ids = GetSubsetIds();
+        return std::ranges::find(ids, entry.first) != ids.end() && !IsSetUnlocked(entry.first);
+    });
     LOG_INFO(Core, "Loaded {} achievements for {}", set->achievements.size(), set->game);
 }
 
@@ -178,7 +193,9 @@ void AchievementEngine::RunCallback(s64 cycles_late) {
 
 void AchievementEngine::Check(const MemoryReader& read, const CodeWriter& write_code) {
     std::vector<AchievementInfo> new_unlocks;
-    std::optional<SetCompletion> completion;
+    std::vector<SetCompletion> completions;
+    std::optional<AchievementInfo> new_progress;
+    bool started_tracking = false;
     {
         std::scoped_lock lock{mutex};
         if (!set) {
@@ -200,6 +217,7 @@ void AchievementEngine::Check(const MemoryReader& read, const CodeWriter& write_
             return;
         }
 
+        started_tracking = !std::exchange(tracking_reported, true);
         UpdatePatches(read, write_code);
 
         const EvalContext context{.read = read, .addr_shift = *shift};
@@ -209,7 +227,9 @@ void AchievementEngine::Check(const MemoryReader& read, const CodeWriter& write_
         const bool save_loaded =
             !set->save_loaded || set->save_loaded->Test(context).value_or(false);
         save_loaded_checks = save_loaded ? save_loaded_checks + 1 : 0;
+        const bool is_settled = save_loaded_checks > SettledSaveChecks;
         bool progress_changed = false;
+        double closest = 0;
         for (std::size_t i = 0; i < states.size(); ++i) {
             const auto& achievement = set->achievements[i];
             auto& state = states[i];
@@ -219,47 +239,94 @@ void AchievementEngine::Check(const MemoryReader& read, const CodeWriter& write_
             if (achievement.progress) {
                 state.progress = achievement.progress->value->Get(context);
             }
+            const bool took_step = UpdateProgress(i, is_settled);
             const auto result = achievement.condition->Test(context);
+            const bool is_challenge_active =
+                achievement.challenge && achievement.challenge->Test(context).value_or(false);
             for (const auto& value : achievement.previous_values) {
                 value->Update(context);
             }
             if (waiting_after_reset.contains(achievement.id)) {
-                const bool is_unmet = save_loaded_checks > SettledSaveChecks && result == false;
+                const bool is_unmet = is_settled && result == false;
                 state.unmet_checks = is_unmet ? state.unmet_checks + 1 : 0;
                 if (state.unmet_checks >= achievement.hold) {
                     waiting_after_reset.erase(achievement.id);
                     progress_changed = true;
                 }
+                state.is_challenge_active = false;
                 continue;
             }
+            state.is_challenge_active = is_challenge_active;
             const bool passed = result.value_or(false);
             state.held_checks = passed ? state.held_checks + 1 : 0;
             if (state.held_checks >= achievement.hold) {
                 unlocked.emplace(achievement.id, now);
+                state.is_challenge_active = false;
                 new_unlocks.push_back(MakeInfo(i));
                 LOG_INFO(Core, "Unlocked achievement {}", achievement.id);
+            } else if (took_step && !passed && !achievement.hidden) {
+                const double part =
+                    static_cast<double>(*state.progress) / achievement.progress->target;
+                if (part > closest) {
+                    closest = part;
+                    new_progress = MakeInfo(i);
+                }
             }
         }
         // Also true without a new unlock, if the last locked achievements were removed from the set
-        if (!completion_time && IsSetUnlocked()) {
-            completion_time = now;
-            completion = MakeCompletion();
-            LOG_INFO(Core, "Completed the achievement set");
+        for (const auto& subset : GetSubsetIds()) {
+            if (!completion_times.contains(subset) && IsSetUnlocked(subset)) {
+                completion_times.emplace(subset, now);
+                completions.push_back(MakeCompletion(subset));
+                LOG_INFO(Core, "Completed the achievement set {}", subset);
+            }
         }
-        if (!new_unlocks.empty() || completion || progress_changed) {
+        if (!new_unlocks.empty() || !completions.empty() || progress_changed) {
             SaveProgress();
         }
     }
 
     // Called without the lock, so that the frontend is free to ask for the overview
+    if (started_tracking && tracking_callback) {
+        tracking_callback();
+    }
+    if (new_progress && progress_callback) {
+        progress_callback(*new_progress);
+    }
     if (unlock_callback) {
         for (const auto& info : new_unlocks) {
             unlock_callback(info);
         }
     }
-    if (completion && completion_callback) {
-        completion_callback(*completion);
+    if (completion_callback) {
+        for (const auto& completion : completions) {
+            completion_callback(completion);
+        }
     }
+}
+
+bool AchievementEngine::UpdateProgress(std::size_t index, bool is_settled) {
+    const auto& progress = set->achievements[index].progress;
+    auto& state = states[index];
+    if (!progress || !state.progress) {
+        return false;
+    }
+    const s64 value = std::clamp<s64>(*state.progress, 0, progress->target);
+    const s64 step =
+        progress->target <= ProgressSteps
+            ? value
+            : static_cast<s64>(static_cast<double>(value) / progress->target * ProgressSteps);
+    // What a save already contains when it is loaded is not new
+    if (!is_settled || !state.progress_step) {
+        state.progress_step = step;
+        return false;
+    }
+    // Values that go down, such as money, are only reported again once they are higher than before
+    if (step <= *state.progress_step) {
+        return false;
+    }
+    state.progress_step = step;
+    return true;
 }
 
 std::optional<u32> AchievementEngine::FindAddressShift(const MemoryReader& read) const {
@@ -305,6 +372,7 @@ AchievementInfo AchievementEngine::MakeInfo(std::size_t index) const {
         .description = achievement.description,
         .points = achievement.points,
         .hidden = achievement.hidden,
+        .subset = achievement.subset,
     };
     info.waiting_after_reset = waiting_after_reset.contains(achievement.id);
     if (const auto it = unlocked.find(achievement.id); it != unlocked.end()) {
@@ -354,7 +422,7 @@ void AchievementEngine::ResetAchievements(std::span<const std::string> ids) {
         if (std::ranges::find(ids, id) != ids.end() && unlocked.erase(id) != 0) {
             waiting_after_reset.insert(id);
             states[i] = {};
-            completion_time.reset();
+            completion_times.erase(set->achievements[i].subset);
         }
     }
     SaveProgress();
@@ -370,28 +438,72 @@ void AchievementEngine::SetPatchEnabled(const std::string& id, bool enabled) {
     SaveProgress();
 }
 
-bool AchievementEngine::IsSetUnlocked() const {
-    return std::ranges::all_of(set->achievements, [this](const Achievement& achievement) {
-        return unlocked.contains(achievement.id);
-    });
+std::vector<std::string> AchievementEngine::GetSubsetIds() const {
+    std::vector<std::string> ids{""};
+    for (const auto& subset : set->subsets) {
+        ids.push_back(subset.id);
+    }
+    return ids;
 }
 
-SetCompletion AchievementEngine::MakeCompletion() const {
-    SetCompletion completion{
-        .game = set->game,
-        .achievement_count = static_cast<u32>(set->achievements.size()),
-    };
+bool AchievementEngine::IsSetUnlocked(const std::string& subset) const {
+    bool has_achievements = false;
     for (const auto& achievement : set->achievements) {
-        completion.points += achievement.points;
+        if (achievement.subset != subset) {
+            continue;
+        }
+        if (!unlocked.contains(achievement.id)) {
+            return false;
+        }
+        has_achievements = true;
+    }
+    return has_achievements;
+}
+
+SetCompletion AchievementEngine::MakeCompletion(const std::string& subset) const {
+    SetCompletion completion{.game = set->game};
+    if (const auto it = std::ranges::find(set->subsets, subset, &Subset::id);
+        it != set->subsets.end()) {
+        completion.subset_title = it->title;
+    }
+    for (const auto& achievement : set->achievements) {
+        if (achievement.subset == subset) {
+            ++completion.achievement_count;
+            completion.points += achievement.points;
+        }
     }
     return completion;
 }
 
+std::optional<s64> AchievementEngine::GetCompletionTime(const std::string& subset) const {
+    const auto it = completion_times.find(subset);
+    return it == completion_times.end() ? std::nullopt : std::optional{it->second};
+}
+
+std::vector<AchievementInfo> AchievementEngine::GetActiveChallenges() const {
+    std::scoped_lock lock{mutex};
+    std::vector<AchievementInfo> challenges;
+    for (std::size_t i = 0; i < states.size(); ++i) {
+        if (states[i].is_challenge_active) {
+            challenges.push_back(MakeInfo(i));
+        }
+    }
+    return challenges;
+}
+
 Overview AchievementEngine::GetOverview() const {
     std::scoped_lock lock{mutex};
-    Overview overview{
-        .title_id = title_id, .error = load_error, .completion_time = completion_time};
+    Overview overview{.title_id = title_id, .error = load_error};
     if (set) {
+        overview.is_tracking = addr_shift.has_value();
+        overview.completion_time = GetCompletionTime("");
+        for (const auto& subset : set->subsets) {
+            overview.subsets.push_back({
+                .id = subset.id,
+                .title = subset.title,
+                .completion_time = GetCompletionTime(subset.id),
+            });
+        }
         overview.game = set->game;
         for (std::size_t i = 0; i < set->achievements.size(); ++i) {
             overview.achievements.push_back(MakeInfo(i));
@@ -418,7 +530,7 @@ void AchievementEngine::LoadProgress() {
     try {
         auto progress = ParseProgress(text);
         unlocked = std::move(progress.unlocked);
-        completion_time = progress.completion_time;
+        completion_times = std::move(progress.completion_times);
         disabled_patches = std::move(progress.disabled_patches);
         waiting_after_reset = std::move(progress.waiting_after_reset);
     } catch (const std::exception& error) {
@@ -432,8 +544,14 @@ void AchievementEngine::LoadProgress() {
 
 void AchievementEngine::SaveProgress() const {
     nlohmann::json json{{"version", ProgressVersion}, {"unlocked", unlocked}};
-    if (completion_time) {
-        json["completed"] = *completion_time;
+    // The main set has an entry of its own, so that earlier versions can read it
+    if (const auto main_time = GetCompletionTime("")) {
+        json["completed"] = *main_time;
+    }
+    auto subset_times = completion_times;
+    subset_times.erase("");
+    if (!subset_times.empty()) {
+        json["completed_subsets"] = subset_times;
     }
     if (!disabled_patches.empty()) {
         json["disabled_patches"] = disabled_patches;

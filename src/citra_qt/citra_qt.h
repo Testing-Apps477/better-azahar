@@ -60,7 +60,9 @@ class MicroProfileDialog;
 class MultiplayerState;
 class ProfilerWidget;
 class AchievementListDialog;
+class AchievementMenu;
 class AchievementPopup;
+class AchievementTrackers;
 class QFileOpenEvent;
 template <typename>
 class QFutureWatcher;
@@ -187,7 +189,9 @@ signals:
     void CIAInstallFinished();
     void InfoLEDColorChanged();
     void AchievementUnlocked(QString id, QString title, QString description, int points);
-    void AchievementSetCompleted(QString game, int count, int points);
+    void AchievementSetCompleted(QString game, QString subset, int count, int points);
+    void AchievementProgressed(QString id, QString title, qint64 value, qint64 target);
+    void AchievementTrackingStarted();
     // Signal that tells widgets to update icons to use the current theme
     void UpdateThemedIcons();
     void InstalledTitlesChanged();
@@ -290,8 +294,13 @@ private slots:
     void OnGameListOpenPerGameProperties(const QString& file);
     void OnConfigurePerGame();
     void OnShowAchievements();
+    void OnShowAchievementWindow();
+    void OnAchievementMenuClosed();
+    void OnAchievementTrackingStarted();
+    void PreviewAchievementUnlock();
+    void PreviewAchievementSetCompleted();
+    void PreviewAchievementTrackers();
     void OnConfigureAchievementPopups();
-    void OnAchievementSetCompleted(const QString& game, int count, int points);
     void OnMenuLoadFile();
     void OnMenuSetUpSystemFiles();
     void OnMenuInstallCIA();
@@ -381,7 +390,12 @@ private:
     void ShowMouseCursor();
     void OpenPerGameConfiguration(u64 title_id, const QString& file_name);
     void UpdateVolumeUI();
+    void InitializeAchievements();
     QWidget* GetAchievementPopupTarget();
+    /// Returns the icon of an unlocked achievement, or the one of the game.
+    QPixmap GetAchievementIcon(const QString& id) const;
+    /// Returns the icon for the list, which is gray while the achievement is locked.
+    QPixmap GetAchievementListIcon(const Achievements::AchievementInfo& info) const;
     void UpdateAPIIndicator(bool update = false);
     void UpdateStatusButtons();
 #ifdef __unix__
@@ -419,6 +433,10 @@ private:
     LedWidget* notification_led = nullptr;
 
     AchievementPopup* achievement_popup = nullptr;
+    AchievementTrackers* achievement_trackers = nullptr;
+    AchievementMenu* achievement_menu = nullptr;
+    /// Whether the menu paused the game, and has to continue it.
+    bool achievement_menu_paused = false;
     QPointer<AchievementListDialog> achievement_list;
 
     // Created before `config` to ensure that emu data directory

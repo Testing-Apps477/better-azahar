@@ -2,6 +2,8 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -11,6 +13,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QSpinBox>
+#include <QTabWidget>
 #include <QVBoxLayout>
 #include "citra_qt/achievement_popup.h"
 #include "citra_qt/achievement_sound.h"
@@ -21,69 +25,169 @@ ConfigureAchievementPopups::ConfigureAchievementPopups(AchievementPopup& popup, 
     : QDialog(parent) {
     setWindowTitle(tr("Achievement Popups"));
 
-    using UISettings::AchievementPopupSize;
-    auto& values = UISettings::values;
-
-    auto* look_group = new QGroupBox(tr("Look"), this);
-    auto* look_layout = new QFormLayout(look_group);
-    look_layout->addRow(
-        tr("Size:"),
-        CreateComboBox({{tr("Small"), static_cast<int>(AchievementPopupSize::Small)},
-                        {tr("Normal"), static_cast<int>(AchievementPopupSize::Normal)},
-                        {tr("Large"), static_cast<int>(AchievementPopupSize::Large)},
-                        {tr("Extra large"), static_cast<int>(AchievementPopupSize::ExtraLarge)}},
-                       values.achievement_popup_size));
-    look_layout->addRow(tr("Opacity:"), CreateComboBox({{QStringLiteral("50%"), 50},
-                                                        {QStringLiteral("70%"), 70},
-                                                        {QStringLiteral("85%"), 85},
-                                                        {QStringLiteral("100%"), 100}},
-                                                       values.achievement_popup_opacity));
-
-    auto* preview_layout = new QHBoxLayout;
-    auto* preview_unlock = new QPushButton(tr("Preview Unlock"), this);
-    auto* preview_set_completed = new QPushButton(tr("Preview Set Complete"), this);
-    preview_unlock->setAutoDefault(false);
-    preview_set_completed->setAutoDefault(false);
-    connect(preview_unlock, &QPushButton::clicked, this,
-            &ConfigureAchievementPopups::PreviewUnlockRequested);
-    connect(preview_set_completed, &QPushButton::clicked, this,
-            &ConfigureAchievementPopups::PreviewSetCompletedRequested);
-    preview_layout->addWidget(preview_unlock);
-    preview_layout->addWidget(preview_set_completed);
+    auto* tabs = new QTabWidget(this);
+    // Makes the window wide enough for all tabs
+    tabs->setUsesScrollButtons(false);
+    tabs->addTab(CreateUnlockTab(popup), tr("Achievement Unlocked"));
+    tabs->addTab(CreateSetTab(popup), tr("Set Completed"));
+    tabs->addTab(CreateTrackerTab(), tr("Trackers and Messages"));
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::close);
 
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(look_group);
-    layout->addWidget(CreateSoundGroup(
-        tr("Unlock sound"), values.achievement_unlock_sound, values.achievement_unlock_sound_path,
-        values.achievement_unlock_sound_volume, popup.UnlockSound()));
-    layout->addWidget(CreateSoundGroup(
-        tr("Set complete sound"), values.achievement_set_sound, values.achievement_set_sound_path,
-        values.achievement_set_sound_volume, popup.SetCompletedSound()));
-    layout->addLayout(preview_layout);
+    layout->addWidget(tabs);
     layout->addWidget(buttons);
 }
 
-QComboBox* ConfigureAchievementPopups::CreateComboBox(const QList<std::pair<QString, int>>& choices,
-                                                      Settings::Setting<int>& setting) {
-    auto* box = new QComboBox(this);
-    for (const auto& [text, value] : choices) {
-        box->addItem(text, value);
+QWidget* ConfigureAchievementPopups::CreateUnlockTab(AchievementPopup& popup) {
+    using UISettings::AchievementPopupPosition;
+    auto& values = UISettings::values;
+
+    auto* position = new QComboBox(this);
+    for (const auto& [text, value] : {
+             std::pair{tr("Top left"), AchievementPopupPosition::TopLeft},
+             {tr("Top center"), AchievementPopupPosition::TopCenter},
+             {tr("Top right"), AchievementPopupPosition::TopRight},
+             {tr("Bottom left"), AchievementPopupPosition::BottomLeft},
+             {tr("Bottom center"), AchievementPopupPosition::BottomCenter},
+             {tr("Bottom right"), AchievementPopupPosition::BottomRight},
+         }) {
+        position->addItem(text, static_cast<int>(value));
     }
-    box->setCurrentIndex(box->findData(setting.GetValue()));
-    connect(box, &QComboBox::currentIndexChanged, this,
-            [box, &setting] { setting = box->currentData().toInt(); });
+    position->setCurrentIndex(
+        position->findData(values.achievement_unlock_popup_position.GetValue()));
+    connect(position, &QComboBox::currentIndexChanged, this, [position, &values] {
+        values.achievement_unlock_popup_position = position->currentData().toInt();
+    });
+
+    auto* form = new QFormLayout;
+    form->addRow(CreateCheckBox(tr("Show the popup"), values.achievement_unlock_popup));
+    form->addRow(tr("Position:"), position);
+    form->addRow(tr("Size:"), CreateSpinBox(50, 200, 5, QStringLiteral(" %"),
+                                            values.achievement_unlock_popup_size));
+    form->addRow(tr("Opacity, also of the trackers:"),
+                 CreateSpinBox(0, 100, 5, QStringLiteral(" %"), values.achievement_popup_opacity));
+    form->addRow(tr("Duration:"),
+                 CreateSpinBox(2, 15, 1, tr(" s"), values.achievement_unlock_popup_duration));
+    form->addRow(tr("Color, also of the trackers:"),
+                 CreateColorButton(values.achievement_unlock_popup_color));
+
+    auto* preview = new QPushButton(tr("Show Preview"), this);
+    preview->setAutoDefault(false);
+    connect(preview, &QPushButton::clicked, this,
+            &ConfigureAchievementPopups::PreviewUnlockRequested);
+
+    auto* tab = new QWidget(this);
+    auto* layout = new QVBoxLayout(tab);
+    layout->addLayout(form);
+    layout->addWidget(
+        CreateSoundGroup(values.achievement_unlock_sound, values.achievement_unlock_sound_path,
+                         values.achievement_unlock_sound_volume, popup.UnlockSound()));
+    layout->addWidget(preview);
+    layout->addStretch(1);
+    return tab;
+}
+
+QWidget* ConfigureAchievementPopups::CreateSetTab(AchievementPopup& popup) {
+    auto& values = UISettings::values;
+    auto* form = new QFormLayout;
+    form->addRow(CreateCheckBox(tr("Show the popup"), values.achievement_set_popup));
+    form->addRow(tr("Size:"), CreateSpinBox(50, 150, 5, QStringLiteral(" %"),
+                                            values.achievement_set_popup_size));
+    form->addRow(tr("Opacity:"), CreateSpinBox(0, 100, 5, QStringLiteral(" %"),
+                                               values.achievement_set_popup_opacity));
+    form->addRow(tr("Duration:"),
+                 CreateSpinBox(3, 30, 1, tr(" s"), values.achievement_set_popup_duration));
+    form->addRow(tr("Color:"), CreateColorButton(values.achievement_set_popup_color));
+
+    auto* preview = new QPushButton(tr("Show Preview"), this);
+    preview->setAutoDefault(false);
+    connect(preview, &QPushButton::clicked, this,
+            &ConfigureAchievementPopups::PreviewSetCompletedRequested);
+
+    auto* tab = new QWidget(this);
+    auto* layout = new QVBoxLayout(tab);
+    layout->addLayout(form);
+    layout->addWidget(
+        CreateSoundGroup(values.achievement_set_sound, values.achievement_set_sound_path,
+                         values.achievement_set_sound_volume, popup.SetCompletedSound()));
+    layout->addWidget(preview);
+    layout->addStretch(1);
+    return tab;
+}
+
+QWidget* ConfigureAchievementPopups::CreateTrackerTab() {
+    auto& values = UISettings::values;
+    auto* form = new QFormLayout;
+    form->addRow(CreateCheckBox(tr("Show active challenges at the bottom right"),
+                                values.achievement_challenge_trackers));
+    form->addRow(CreateCheckBox(tr("Show progress at the bottom right"),
+                                values.achievement_progress_trackers));
+    form->addRow(tr("Size:"),
+                 CreateSpinBox(50, 200, 5, QStringLiteral(" %"), values.achievement_tracker_size));
+    form->addRow(CreateCheckBox(tr("Show a message when achievements are being tracked"),
+                                values.achievement_game_messages));
+
+    auto* preview = new QPushButton(tr("Show Preview"), this);
+    preview->setAutoDefault(false);
+    connect(preview, &QPushButton::clicked, this,
+            &ConfigureAchievementPopups::PreviewTrackersRequested);
+
+    auto* tab = new QWidget(this);
+    auto* layout = new QVBoxLayout(tab);
+    layout->addLayout(form);
+    layout->addWidget(preview);
+    layout->addStretch(1);
+    return tab;
+}
+
+QCheckBox* ConfigureAchievementPopups::CreateCheckBox(const QString& text,
+                                                      Settings::Setting<bool>& setting) {
+    auto* box = new QCheckBox(text, this);
+    box->setChecked(setting.GetValue());
+    connect(box, &QCheckBox::toggled, this, [&setting](bool checked) { setting = checked; });
     return box;
 }
 
-QGroupBox* ConfigureAchievementPopups::CreateSoundGroup(const QString& title,
-                                                        Settings::Setting<bool>& enabled,
+QSpinBox* ConfigureAchievementPopups::CreateSpinBox(int minimum, int maximum, int step,
+                                                    const QString& suffix,
+                                                    Settings::Setting<int>& setting) {
+    auto* box = new QSpinBox(this);
+    box->setRange(minimum, maximum);
+    box->setSingleStep(step);
+    box->setSuffix(suffix);
+    box->setValue(setting.GetValue());
+    connect(box, &QSpinBox::valueChanged, this, [&setting](int value) { setting = value; });
+    return box;
+}
+
+QPushButton* ConfigureAchievementPopups::CreateColorButton(Settings::Setting<int>& setting) {
+    auto* button = new QPushButton(this);
+    button->setAutoDefault(false);
+    const auto update_color = [button, &setting] {
+        const QColor color = QColor::fromRgb(setting.GetValue());
+        button->setText(color.name().toUpper());
+        QPixmap pixmap(32, 16);
+        pixmap.fill(color);
+        button->setIcon(pixmap);
+    };
+    update_color();
+    connect(button, &QPushButton::clicked, this, [this, update_color, &setting] {
+        const QColor color = QColorDialog::getColor(QColor::fromRgb(setting.GetValue()), this);
+        if (color.isValid()) {
+            setting = static_cast<int>(color.rgb() & 0xFFFFFF);
+            update_color();
+        }
+    });
+    return button;
+}
+
+QGroupBox* ConfigureAchievementPopups::CreateSoundGroup(Settings::Setting<bool>& enabled,
                                                         Settings::Setting<std::string>& path,
                                                         Settings::Setting<int>& volume,
                                                         AchievementSound& sound) {
-    auto* group = new QGroupBox(title, this);
+    auto* group = new QGroupBox(tr("Play a sound"), this);
     group->setCheckable(true);
     group->setChecked(enabled.GetValue());
     connect(group, &QGroupBox::toggled, this, [&enabled](bool checked) { enabled = checked; });
@@ -133,12 +237,7 @@ QGroupBox* ConfigureAchievementPopups::CreateSoundGroup(const QString& title,
 
     auto* volume_layout = new QHBoxLayout;
     volume_layout->addWidget(new QLabel(tr("Volume, compared to the game:"), group));
-    volume_layout->addWidget(CreateComboBox({{QStringLiteral("10%"), 10},
-                                             {QStringLiteral("25%"), 25},
-                                             {QStringLiteral("50%"), 50},
-                                             {QStringLiteral("75%"), 75},
-                                             {QStringLiteral("100%"), 100}},
-                                            volume));
+    volume_layout->addWidget(CreateSpinBox(0, 100, 5, QStringLiteral(" %"), volume));
     volume_layout->addStretch(1);
     volume_layout->addWidget(test_button);
 

@@ -61,7 +61,17 @@ enum class GameListText : s32 {
     ListEnd,       ///< Keep this at the end of the enum.
 };
 
-enum class AchievementPopupSize : int { Small, Normal, Large, ExtraLarge };
+enum class AchievementPopupPosition : int {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight,
+};
+
+/// The yellow in the middle of the logo.
+constexpr int DefaultAchievementColor = 0xEFF76E;
 
 class UpdateCheckChannels {
 public:
@@ -111,21 +121,47 @@ struct Values {
 #endif
 
     // Achievements
-    Settings::Setting<int> achievement_popup_size{static_cast<int>(AchievementPopupSize::Normal),
-                                                  Settings::Keys::achievement_popup_size};
+    /// The opacity and the color also apply to the trackers.
+    Settings::Setting<bool> achievement_unlock_popup{true,
+                                                     Settings::Keys::achievement_unlock_popup};
+    Settings::Setting<int> achievement_unlock_popup_position{
+        static_cast<int>(AchievementPopupPosition::TopCenter),
+        Settings::Keys::achievement_unlock_popup_position};
+    Settings::Setting<int> achievement_unlock_popup_size{
+        100, Settings::Keys::achievement_unlock_popup_size};
     Settings::Setting<int> achievement_popup_opacity{100,
                                                      Settings::Keys::achievement_popup_opacity};
+    Settings::Setting<int> achievement_unlock_popup_duration{
+        5, Settings::Keys::achievement_unlock_popup_duration};
+    Settings::Setting<int> achievement_unlock_popup_color{
+        DefaultAchievementColor, Settings::Keys::achievement_unlock_popup_color};
     Settings::Setting<bool> achievement_unlock_sound{true,
                                                      Settings::Keys::achievement_unlock_sound};
     Settings::Setting<std::string> achievement_unlock_sound_path{
         "", Settings::Keys::achievement_unlock_sound_path};
     Settings::Setting<int> achievement_unlock_sound_volume{
         75, Settings::Keys::achievement_unlock_sound_volume};
+    Settings::Setting<bool> achievement_set_popup{true, Settings::Keys::achievement_set_popup};
+    Settings::Setting<int> achievement_set_popup_size{100,
+                                                      Settings::Keys::achievement_set_popup_size};
+    Settings::Setting<int> achievement_set_popup_opacity{
+        100, Settings::Keys::achievement_set_popup_opacity};
+    Settings::Setting<int> achievement_set_popup_duration{
+        8, Settings::Keys::achievement_set_popup_duration};
+    Settings::Setting<int> achievement_set_popup_color{DefaultAchievementColor,
+                                                       Settings::Keys::achievement_set_popup_color};
     Settings::Setting<bool> achievement_set_sound{true, Settings::Keys::achievement_set_sound};
     Settings::Setting<std::string> achievement_set_sound_path{
         "", Settings::Keys::achievement_set_sound_path};
     Settings::Setting<int> achievement_set_sound_volume{
         100, Settings::Keys::achievement_set_sound_volume};
+    Settings::Setting<bool> achievement_challenge_trackers{
+        true, Settings::Keys::achievement_challenge_trackers};
+    Settings::Setting<bool> achievement_progress_trackers{
+        true, Settings::Keys::achievement_progress_trackers};
+    Settings::Setting<int> achievement_tracker_size{100, Settings::Keys::achievement_tracker_size};
+    Settings::Setting<bool> achievement_game_messages{true,
+                                                      Settings::Keys::achievement_game_messages};
 
     // Game List
     Settings::Setting<GameListIconSize> game_list_icon_size{GameListIconSize::LargeIcon,

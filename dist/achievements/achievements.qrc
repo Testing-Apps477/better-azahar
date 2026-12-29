@@ -3,6 +3,9 @@
         <file>0004000000055E00.json</file>
         <file>set_completed.wav</file>
         <file>unlocked.wav</file>
+        <file>fonts/Inter-Bold.ttf</file>
+        <file>fonts/Inter-Medium.ttf</file>
+        <file>fonts/OFL.txt</file>
         <file>icons/0004000000055E00/_hidden.png</file>
         <file>icons/0004000000055E00/badge_1.png</file>
         <file>icons/0004000000055E00/badge_2.png</file>

@@ -15,10 +15,18 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     achievement_celebration.h
     achievement_list.cpp
     achievement_list.h
+    achievement_menu.cpp
+    achievement_menu.h
+    achievement_overlay.cpp
+    achievement_overlay.h
     achievement_popup.cpp
     achievement_popup.h
     achievement_sound.cpp
     achievement_sound.h
+    achievement_theme.cpp
+    achievement_theme.h
+    achievement_trackers.cpp
+    achievement_trackers.h
     applets/mii_selector.cpp
     applets/mii_selector.h
     applets/swkbd.cpp

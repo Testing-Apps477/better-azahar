@@ -77,7 +77,11 @@ struct Achievement {
     bool hidden = false;
     /// Number of consecutive checks the condition has to be true for.
     u32 hold = 0;
+    /// ID of the subset that the achievement belongs to, or empty for the main set.
+    std::string subset;
     std::shared_ptr<const Condition> condition;
+    /// True while an attempt is going on. Only used to show it, not for unlocking.
+    std::shared_ptr<const Condition> challenge;
     std::optional<Progress> progress;
     std::vector<std::shared_ptr<PreviousValue>> previous_values;
 };
@@ -98,6 +102,12 @@ struct Patch {
     u32 value = 0;
 };
 
+/// Extra achievements that are counted and completed separately from the main set.
+struct Subset {
+    std::string id;
+    std::string title;
+};
+
 /// The achievements of one game. The file format is documented in dist/achievements/README.md.
 struct AchievementSet {
     std::string game;
@@ -107,6 +117,7 @@ struct AchievementSet {
     std::shared_ptr<const Condition> save_loaded;
     std::vector<Variant> variants;
     std::vector<Patch> patches;
+    std::vector<Subset> subsets;
     std::vector<Achievement> achievements;
 
     /// Parses the JSON text. Throws std::runtime_error with a readable message if it is not valid.

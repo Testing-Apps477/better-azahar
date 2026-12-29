@@ -87,6 +87,7 @@ const std::vector<UISettings::Shortcut> QtConfig::default_hotkeys{ {
      {QStringLiteral("Multiplayer Direct Connect to Room"),   QStringLiteral("Main Window"), {QStringLiteral("Ctrl+Shift"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Multiplayer Leave Room"),               QStringLiteral("Main Window"), {QStringLiteral("Ctrl+L"), QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Multiplayer Show Current Room"),        QStringLiteral("Main Window"), {QStringLiteral("Ctrl+R"), QStringLiteral(""), Qt::ApplicationShortcut}},
+     {QStringLiteral("Open Achievements"),        QStringLiteral("Main Window"), {QStringLiteral("Alt+A"),  QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Quick Load"),               QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Quick Save"),               QStringLiteral("Main Window"), {QStringLiteral(""),       QStringLiteral(""), Qt::ApplicationShortcut}},
      {QStringLiteral("Remove Amiibo"),            QStringLiteral("Main Window"), {QStringLiteral("F3"),     QStringLiteral(""), Qt::ApplicationShortcut}},
@@ -863,14 +864,7 @@ void QtConfig::ReadUIValues() {
 #ifdef ENABLE_DISCORD_RPC
         ReadBasicSetting(UISettings::values.enable_discord_presence);
 #endif
-        ReadBasicSetting(UISettings::values.achievement_popup_size);
-        ReadBasicSetting(UISettings::values.achievement_popup_opacity);
-        ReadBasicSetting(UISettings::values.achievement_unlock_sound);
-        ReadBasicSetting(UISettings::values.achievement_unlock_sound_path);
-        ReadBasicSetting(UISettings::values.achievement_unlock_sound_volume);
-        ReadBasicSetting(UISettings::values.achievement_set_sound);
-        ReadBasicSetting(UISettings::values.achievement_set_sound_path);
-        ReadBasicSetting(UISettings::values.achievement_set_sound_volume);
+        ReadAchievementValues();
         ReadBasicSetting(UISettings::values.screenshot_resolution_factor);
 
         ReadUILayoutValues();
@@ -922,6 +916,42 @@ void QtConfig::ReadUIGameListValues() {
     qt_config->endArray();
 
     qt_config->endGroup();
+}
+
+void QtConfig::ReadAchievementValues() {
+    ReadBasicSetting(UISettings::values.achievement_unlock_popup);
+    ReadBasicSetting(UISettings::values.achievement_unlock_popup_position);
+    ReadBasicSetting(UISettings::values.achievement_unlock_popup_size);
+    ReadBasicSetting(UISettings::values.achievement_popup_opacity);
+    ReadBasicSetting(UISettings::values.achievement_unlock_popup_duration);
+    ReadBasicSetting(UISettings::values.achievement_unlock_popup_color);
+    ReadBasicSetting(UISettings::values.achievement_unlock_sound);
+    ReadBasicSetting(UISettings::values.achievement_unlock_sound_path);
+    ReadBasicSetting(UISettings::values.achievement_unlock_sound_volume);
+    ReadBasicSetting(UISettings::values.achievement_set_popup);
+    ReadBasicSetting(UISettings::values.achievement_set_popup_size);
+    ReadBasicSetting(UISettings::values.achievement_set_popup_opacity);
+    ReadBasicSetting(UISettings::values.achievement_set_popup_duration);
+    ReadBasicSetting(UISettings::values.achievement_set_popup_color);
+    ReadBasicSetting(UISettings::values.achievement_set_sound);
+    ReadBasicSetting(UISettings::values.achievement_set_sound_path);
+    ReadBasicSetting(UISettings::values.achievement_set_sound_volume);
+    ReadBasicSetting(UISettings::values.achievement_challenge_trackers);
+    ReadBasicSetting(UISettings::values.achievement_progress_trackers);
+    ReadBasicSetting(UISettings::values.achievement_tracker_size);
+    ReadBasicSetting(UISettings::values.achievement_game_messages);
+
+    // Earlier versions had four sizes and one opacity for both popups
+    const QString old_size = QStringLiteral("achievement_popup_size");
+    if (qt_config->contains(old_size)) {
+        constexpr std::array sizes{80, 100, 130, 160};
+        const int index = std::clamp(qt_config->value(old_size).toInt(), 0, 3);
+        UISettings::values.achievement_unlock_popup_size = sizes[index];
+        UISettings::values.achievement_set_popup_size = std::min(sizes[index], 150);
+        UISettings::values.achievement_set_popup_opacity =
+            UISettings::values.achievement_popup_opacity.GetValue();
+        qt_config->remove(old_size);
+    }
 }
 
 void QtConfig::ReadUILayoutValues() {
@@ -1416,14 +1446,27 @@ void QtConfig::SaveUIValues() {
 #ifdef ENABLE_DISCORD_RPC
         WriteBasicSetting(UISettings::values.enable_discord_presence);
 #endif
-        WriteBasicSetting(UISettings::values.achievement_popup_size);
+        WriteBasicSetting(UISettings::values.achievement_unlock_popup);
+        WriteBasicSetting(UISettings::values.achievement_unlock_popup_position);
+        WriteBasicSetting(UISettings::values.achievement_unlock_popup_size);
         WriteBasicSetting(UISettings::values.achievement_popup_opacity);
+        WriteBasicSetting(UISettings::values.achievement_unlock_popup_duration);
+        WriteBasicSetting(UISettings::values.achievement_unlock_popup_color);
         WriteBasicSetting(UISettings::values.achievement_unlock_sound);
         WriteBasicSetting(UISettings::values.achievement_unlock_sound_path);
         WriteBasicSetting(UISettings::values.achievement_unlock_sound_volume);
+        WriteBasicSetting(UISettings::values.achievement_set_popup);
+        WriteBasicSetting(UISettings::values.achievement_set_popup_size);
+        WriteBasicSetting(UISettings::values.achievement_set_popup_opacity);
+        WriteBasicSetting(UISettings::values.achievement_set_popup_duration);
+        WriteBasicSetting(UISettings::values.achievement_set_popup_color);
         WriteBasicSetting(UISettings::values.achievement_set_sound);
         WriteBasicSetting(UISettings::values.achievement_set_sound_path);
         WriteBasicSetting(UISettings::values.achievement_set_sound_volume);
+        WriteBasicSetting(UISettings::values.achievement_challenge_trackers);
+        WriteBasicSetting(UISettings::values.achievement_progress_trackers);
+        WriteBasicSetting(UISettings::values.achievement_tracker_size);
+        WriteBasicSetting(UISettings::values.achievement_game_messages);
         WriteBasicSetting(UISettings::values.screenshot_resolution_factor);
 
         SaveUILayoutValues();

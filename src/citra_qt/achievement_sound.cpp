@@ -11,7 +11,7 @@
 #include "common/settings.h"
 
 namespace {
-constexpr int MaxCustomDurationMs = 10000;
+constexpr int MaxCustomDurationMs = 20000;
 } // namespace
 
 AchievementSound::AchievementSound(const QUrl& builtin, QObject* parent) : QObject(parent) {

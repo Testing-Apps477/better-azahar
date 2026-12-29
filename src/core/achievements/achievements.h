@@ -30,6 +30,8 @@ struct AchievementInfo {
     std::string description;
     u32 points = 0;
     bool hidden = false;
+    /// ID of the subset, or empty for the main set.
+    std::string subset;
     /// When the achievement was unlocked, in seconds since the Unix epoch.
     std::optional<s64> unlock_time;
     /// Only known while the save data of the game is loaded.
@@ -55,20 +57,31 @@ struct PatchInfo {
     PatchStatus status = PatchStatus::Waiting;
 };
 
+struct SubsetInfo {
+    std::string id;
+    std::string title;
+    std::optional<s64> completion_time;
+};
+
 struct Overview {
     u64 title_id = 0;
     std::string game;
     std::vector<AchievementInfo> achievements;
     std::vector<PatchInfo> patches;
+    std::vector<SubsetInfo> subsets;
+    /// Whether the memory of the game is being checked, so that achievements can unlock.
+    bool is_tracking = false;
     /// Set if there is a file for the game, but it could not be used.
     std::string error;
-    /// When the whole set was completed, in seconds since the Unix epoch.
+    /// When the main set was completed, in seconds since the Unix epoch.
     std::optional<s64> completion_time;
 };
 
 /// Passed to the frontend when the last achievement of a set is unlocked.
 struct SetCompletion {
     std::string game;
+    /// Empty for the main set.
+    std::string subset_title;
     u32 achievement_count = 0;
     u32 points = 0;
 };
@@ -79,6 +92,8 @@ public:
     using BuiltinProvider = std::function<std::optional<std::string>(u64 title_id)>;
     using UnlockCallback = std::function<void(const AchievementInfo&)>;
     using CompletionCallback = std::function<void(const SetCompletion&)>;
+    using TrackingCallback = std::function<void()>;
+    using ProgressCallback = std::function<void(const AchievementInfo&)>;
 
     /// Writes an instruction of the game.
     using CodeWriter = std::function<void(VAddr address, u32 value)>;
@@ -94,6 +109,13 @@ public:
 
     /// Called after the callback for the last unlock, under the same conditions.
     void SetCompletionCallback(CompletionCallback callback);
+
+    /// Called when the achievements start being checked, once for each time that a game is loaded.
+    void SetTrackingCallback(TrackingCallback callback);
+
+    /// Called when an achievement that counts something gets noticeably closer. If there are
+    /// several at once, only the one that is the closest is passed.
+    void SetProgressCallback(ProgressCallback callback);
 
     /// Loads the achievements and the saved progress for a title. A file in the user directory is
     /// used instead of the one that ships with the frontend.
@@ -118,6 +140,9 @@ public:
         return pressed_buttons;
     }
 
+    /// Returns the achievements that are being attempted. Can be called from any thread.
+    std::vector<AchievementInfo> GetActiveChallenges() const;
+
     /// Returns a copy of the current state. Can be called from any thread.
     Overview GetOverview() const;
 
@@ -127,6 +152,9 @@ private:
         /// Consecutive checks in which the condition was false, only used after a reset.
         u32 unmet_checks = 0;
         std::optional<s64> progress;
+        /// The highest step of the progress that was seen, to only report the next ones.
+        std::optional<s64> progress_step;
+        bool is_challenge_active = false;
     };
 
     void RunCallback(s64 cycles_late);
@@ -134,8 +162,13 @@ private:
     void UpdatePatches(const MemoryReader& read, const CodeWriter& write_code);
     void ResetTransientState();
     AchievementInfo MakeInfo(std::size_t index) const;
-    bool IsSetUnlocked() const;
-    SetCompletion MakeCompletion() const;
+    /// The main set has an empty ID, as in the functions below.
+    std::vector<std::string> GetSubsetIds() const;
+    bool IsSetUnlocked(const std::string& subset) const;
+    SetCompletion MakeCompletion(const std::string& subset) const;
+    std::optional<s64> GetCompletionTime(const std::string& subset) const;
+    /// Returns whether the achievement took a step since the last check.
+    bool UpdateProgress(std::size_t index, bool is_settled);
     void LoadProgress();
     void SaveProgress() const;
 
@@ -146,6 +179,8 @@ private:
     BuiltinProvider builtin_provider;
     UnlockCallback unlock_callback;
     CompletionCallback completion_callback;
+    TrackingCallback tracking_callback;
+    ProgressCallback progress_callback;
 
     mutable std::mutex mutex;
     std::optional<AchievementSet> set;
@@ -162,8 +197,10 @@ private:
     std::map<std::string, s64> unlocked;
     /// Achievements that were reset, until their condition is false.
     std::set<std::string> waiting_after_reset;
-    /// When the set was completed. Cleared if achievements are added to the set later.
-    std::optional<s64> completion_time;
+    /// When each set was completed, by subset. Removed if achievements are added to it later.
+    std::map<std::string, s64> completion_times;
+    /// Whether the tracking callback was called for this game.
+    bool tracking_reported = false;
     /// Consecutive checks in which a save was loaded.
     u32 save_loaded_checks = 0;
     /// The address shift for which the guard was true in the last check.
