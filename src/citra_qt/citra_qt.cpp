@@ -4841,6 +4841,15 @@ void GMainWindow::OnAchievementMenuClosed() {
 }
 
 void GMainWindow::OnShowAchievementWindow() {
+    // Without a game, the settings come first, as in the list over the game list
+    if (emulation_running || achievement_list) {
+        ShowAchievementList();
+    } else {
+        OnConfigureAchievementPopups();
+    }
+}
+
+void GMainWindow::ShowAchievementList() {
     if (!achievement_list) {
         achievement_list = new AchievementListDialog(
             system.AchievementEngine(),
@@ -4861,9 +4870,22 @@ void GMainWindow::OnShowAchievementWindow() {
 }
 
 void GMainWindow::OnConfigureAchievementPopups() {
-    auto* dialog = new ConfigureAchievementPopups(*achievement_popup, achievement_list);
+    if (achievement_settings) {
+        achievement_settings->raise();
+        achievement_settings->activateWindow();
+        return;
+    }
+    const bool has_list = achievement_list != nullptr;
+    auto* dialog = new ConfigureAchievementPopups(*achievement_popup, !has_list,
+                                                  has_list ? static_cast<QWidget*>(achievement_list)
+                                                           : static_cast<QWidget*>(this));
+    achievement_settings = dialog;
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowModality(Qt::WindowModal);
+    if (has_list) {
+        dialog->setWindowModality(Qt::WindowModal);
+    }
+    connect(dialog, &ConfigureAchievementPopups::GamesRequested, this,
+            &GMainWindow::ShowAchievementList);
     connect(dialog, &ConfigureAchievementPopups::PreviewUnlockRequested, this,
             &GMainWindow::PreviewAchievementUnlock);
     connect(dialog, &ConfigureAchievementPopups::PreviewSetCompletedRequested, this,

@@ -25,8 +25,9 @@
 class AchievementSound;
 
 /// The achievements of the running game and their settings, on top of the emulated screens. Without
-/// a running game, it covers the game list and offers all games that have achievements. It is used
-/// with the buttons of the emulated console, the arrow keys, Enter and Escape, or the mouse.
+/// a running game, it covers the game list and starts with the settings, which lead to all games
+/// that have achievements. It is used with the buttons of the emulated console, the arrow keys,
+/// Enter and Escape, or the mouse.
 class AchievementMenu : public AchievementOverlay {
     Q_OBJECT
 
@@ -51,7 +52,7 @@ public:
     /// Loads the achievements of a game into the engine, and returns the icon of the game.
     using GameLoader = std::function<QPixmap(quint64 title_id)>;
 
-    /// Starts with the given game, or with the choice of games if there is no such game.
+    /// Starts with the settings. The given game is selected in the list of games.
     void OpenWithoutGame(QWidget* target, GameProvider game_provider, GameLoader game_loader,
                          quint64 title_id);
 
@@ -61,6 +62,9 @@ public:
 
     /// Hides the menu without emitting Closed.
     void Dismiss();
+
+    /// Uses the buttons of the current controller profile. Must be called when it changes.
+    void ReloadButtons();
 
     bool IsOpen() const {
         return is_open;
@@ -148,7 +152,8 @@ private:
     void Confirm();
     void GoBack();
 
-    void FindGames();
+    /// Updates the list of games and selects one of them.
+    void FindGames(quint64 title_id);
     void ShowGame(std::size_t index);
     void LoadAchievements();
     void ShowPage(Page page, std::size_t selected = 0);
@@ -210,7 +215,7 @@ private:
     std::vector<Achievements::PatchInfo> patches;
     std::size_t current_set = 0;
     std::size_t selected_entry = 0;
-    /// The page to go back to from the settings.
+    /// The page to go back to from the settings. The settings themselves if they were opened first.
     Page settings_origin = Page::Achievements;
     std::set<std::size_t> opened_entries;
     bool is_set_sound = false;
