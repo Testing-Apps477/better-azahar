@@ -20,12 +20,14 @@ class ConfigureAchievementPopups : public QDialog {
     Q_OBJECT
 
 public:
-    ConfigureAchievementPopups(AchievementPopup& popup, QWidget* parent);
+    /// The button for the games is only needed if the achievements are not already shown.
+    ConfigureAchievementPopups(AchievementPopup& popup, bool has_games_button, QWidget* parent);
 
 signals:
     void PreviewUnlockRequested();
     void PreviewSetCompletedRequested();
     void PreviewTrackersRequested();
+    void GamesRequested();
 
 private:
     QWidget* CreateUnlockTab(AchievementPopup& popup);
