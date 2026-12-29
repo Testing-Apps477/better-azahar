@@ -10,8 +10,10 @@
 #include <QPixmap>
 #include <QStringList>
 #include <QTimer>
+#include "citra_qt/util/achievement_games.h"
 
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QListWidget;
 class QProgressBar;
@@ -23,7 +25,7 @@ struct AchievementInfo;
 struct Overview;
 } // namespace Achievements
 
-/// Lists the locked and unlocked achievements of the running game.
+/// Lists the locked and unlocked achievements of the running game, or of a chosen one.
 class AchievementListDialog : public QDialog {
     Q_OBJECT
 
@@ -35,8 +37,13 @@ public:
     AchievementListDialog(Achievements::AchievementEngine& engine, IconProvider icon_provider,
                           QWidget* parent);
 
+    /// Offers a choice of games. Empty while a game is running, as its achievements are shown then.
+    void SetGames(std::vector<AchievementGame> games);
+
 signals:
     void PopupSettingsRequested();
+    /// The achievements of this game have to be loaded into the engine.
+    void GameSelected(quint64 title_id);
 
 private:
     void Refresh();
@@ -46,6 +53,8 @@ private:
 
     Achievements::AchievementEngine& engine;
     IconProvider icon_provider;
+    std::vector<AchievementGame> games;
+    QComboBox* game_box;
     QLabel* game_label;
     QLabel* summary_label;
     QProgressBar* progress_bar;

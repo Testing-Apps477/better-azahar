@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <utility>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QLabel>
@@ -110,6 +111,13 @@ AchievementListDialog::AchievementListDialog(Achievements::AchievementEngine& en
     setWindowTitle(tr("Achievements"));
     resize(620, 640);
 
+    game_box = new QComboBox(this);
+    connect(game_box, &QComboBox::activated, this, [this](int index) {
+        emit GameSelected(games[index].title_id);
+        list->clearSelection();
+        Refresh();
+    });
+
     game_label = new QLabel(this);
     game_label->setTextFormat(Qt::PlainText);
     QFont game_font = game_label->font();
@@ -145,6 +153,7 @@ AchievementListDialog::AchievementListDialog(Achievements::AchievementEngine& en
     });
 
     auto* layout = new QVBoxLayout(this);
+    layout->addWidget(game_box);
     layout->addWidget(game_label);
     layout->addWidget(summary_label);
     layout->addWidget(progress_bar);
@@ -158,8 +167,21 @@ AchievementListDialog::AchievementListDialog(Achievements::AchievementEngine& en
     Refresh();
 }
 
+void AchievementListDialog::SetGames(std::vector<AchievementGame> games_) {
+    games = std::move(games_);
+    game_box->clear();
+    for (const auto& game : games) {
+        game_box->addItem(game.name);
+    }
+    Refresh();
+}
+
 void AchievementListDialog::Refresh() {
     const auto overview = engine.GetOverview();
+    // It can also be changed in the list over the game list
+    const auto shown = std::ranges::find(games, overview.title_id, &AchievementGame::title_id);
+    game_box->setVisible(games.size() > 1);
+    game_box->setCurrentIndex(shown == games.end() ? -1 : static_cast<int>(shown - games.begin()));
     const int count = static_cast<int>(overview.achievements.size());
     RefreshPatches(overview);
 

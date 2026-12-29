@@ -17,14 +17,16 @@
 #include <QString>
 #include <QTimer>
 #include "citra_qt/achievement_overlay.h"
+#include "citra_qt/util/achievement_games.h"
 #include "common/settings.h"
 #include "core/achievements/achievements.h"
 #include "core/frontend/input.h"
 
 class AchievementSound;
 
-/// The achievements of the running game and their settings, on top of the emulated screens. It is
-/// used with the buttons of the emulated console, the arrow keys, Enter and Escape, or the mouse.
+/// The achievements of the running game and their settings, on top of the emulated screens. Without
+/// a running game, it covers the game list and offers all games that have achievements. It is used
+/// with the buttons of the emulated console, the arrow keys, Enter and Escape, or the mouse.
 class AchievementMenu : public AchievementOverlay {
     Q_OBJECT
 
@@ -43,6 +45,15 @@ public:
 
     /// The game has to be paused already.
     void Open(QWidget* target, const QPixmap& game_icon);
+
+    /// Finds the games to choose from.
+    using GameProvider = std::function<std::vector<AchievementGame>()>;
+    /// Loads the achievements of a game into the engine, and returns the icon of the game.
+    using GameLoader = std::function<QPixmap(quint64 title_id)>;
+
+    /// Starts with the given game, or with the choice of games if there is no such game.
+    void OpenWithoutGame(QWidget* target, GameProvider game_provider, GameLoader game_loader,
+                         quint64 title_id);
 
     /// Hides the menu. Closed is emitted once no button is pressed anymore, so that the game does
     /// not react to the one that closed the menu.
@@ -70,6 +81,7 @@ protected:
 
 private:
     enum class Page {
+        Games,
         Achievements,
         Settings,
         UnlockPopup,
@@ -127,6 +139,8 @@ private:
         std::function<void(int direction)> action;
     };
 
+    void Show(QWidget* target);
+    void Hide();
     void CreateDevices();
     void PollButtons();
     std::array<bool, NumButtons> ReadButtons() const;
@@ -134,12 +148,15 @@ private:
     void Confirm();
     void GoBack();
 
+    void FindGames();
+    void ShowGame(std::size_t index);
     void LoadAchievements();
     void ShowPage(Page page, std::size_t selected = 0);
     void ShowSet(std::size_t index);
     void ShowNextSection();
     void UpdateRows();
 
+    std::vector<Row> MakeGameRows();
     std::vector<Row> MakeSettingsRows();
     std::vector<Row> MakeUnlockRows();
     std::vector<Row> MakeSetRows();
@@ -177,6 +194,13 @@ private:
     bool is_confirming = false;
     QString notice;
 
+    /// Only used without a running game.
+    bool has_running_game = false;
+    GameProvider game_provider;
+    GameLoader game_loader;
+    std::vector<AchievementGame> games;
+    std::size_t current_game = 0;
+
     QPixmap game_icon;
     QString game;
     /// Shown instead of the list.
@@ -186,6 +210,8 @@ private:
     std::vector<Achievements::PatchInfo> patches;
     std::size_t current_set = 0;
     std::size_t selected_entry = 0;
+    /// The page to go back to from the settings.
+    Page settings_origin = Page::Achievements;
     std::set<std::size_t> opened_entries;
     bool is_set_sound = false;
 
