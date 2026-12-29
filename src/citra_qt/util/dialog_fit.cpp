@@ -101,7 +101,9 @@ QSize PageScrollArea::minimumSizeHint() const {
 }
 
 bool PageScrollArea::eventFilter(QObject* object, QEvent* event) {
-    if (event->type() == QEvent::Wheel) {
+    // The base class also filters its scroll bars and the page, which have to get the wheel
+    if (event->type() == QEvent::Wheel && object != widget() &&
+        !qobject_cast<QScrollBar*>(object)) {
         // Not accepted, so that it goes on to the page
         event->ignore();
         return true;
