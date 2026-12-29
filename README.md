@@ -36,9 +36,29 @@ There are 999 save state slots. A game starts with its newest save state selecte
 | Previous Save State | *Ctrl+F3* |
 | Next Save State | *Ctrl+F4* |
 
-Change them in *Emulation > Configure > General*, on the *Keyboard Hotkeys* and *Controller Hotkeys* tabs. *Emulation > Empty Save State Slots* shows how much space the save states of the game take and deletes them. It's also in the menu that opens when you right-click a game in the list.
+Change them in *Emulation > Configure > Controls*. *Emulation > Empty Save State Slots* shows how much space the save states of the game take and deletes them. It's also in the menu that opens when you right-click a game in the list.
 
 Save states keep working after an update, as long as both versions are based on the same official Azahar release. For that, changes in this repository must not change what is stored in a save state (the `serialize` functions).
+
+## Controllers
+
+*Emulation > Configure > Controls* has everything for controllers on one page: the controller profile, its buttons and all hotkeys.
+
+Every controller has its own profile with its own hotkeys. A controller that is used for the first time gets one that is already set up, and the profile of the controller that you use is loaded automatically, also during a game. Controllers that tell Windows the same type and name share a profile.
+
+Hold the hotkey button and press another one for a hotkey. These are the defaults, with the names of an Xbox controller:
+
+| Hold *Back* and press | Hotkey |
+| --- | --- |
+| *Y* | Open Quick Menu |
+| *RB* / *LB* | Save to / load current save state |
+| D-pad left / right | Previous / next save state |
+| *A* | Pause or continue |
+| *X* | Capture screenshot |
+| *RT* | Toggle turbo mode |
+| *Start* | Stop emulation |
+
+The game doesn't see these buttons while *Back* is held. A quick press of *Back* on its own still goes to the game.
 
 Every change to `master` is built, tested and published by `.github/workflows/release.yml`. Merge an official release into `master` to add it.
 
