@@ -205,6 +205,10 @@ void AchievementMenu::PollButtons() {
         return;
     }
     const auto previous = std::exchange(held, state);
+    if (is_choosing_file) {
+        repeated = NumButtons;
+        return;
+    }
     for (int i = 0; i < NumButtons && is_open; ++i) {
         const auto button = static_cast<Button>(i);
         if (state[i] && !previous[i]) {
@@ -794,6 +798,35 @@ void AchievementMenu::TestSound(bool is_set) {
     }
 }
 
+void AchievementMenu::ChooseSoundFile() {
+    if (!is_open || is_choosing_file) {
+        return;
+    }
+    is_choosing_file = true;
+    if (!has_running_game) {
+        // The dialog gets their release
+        InputCommon::GetKeyboard()->ReleaseAllKeys();
+    }
+    // It would cover the dialog
+    hide();
+    const QString file = AchievementSound::ChooseFile(
+        Target()->window(), QString::fromStdString(GetSoundPath().GetValue()));
+    is_choosing_file = false;
+    if (!file.isEmpty()) {
+        GetSoundPath() = file.toStdString();
+    }
+    if (!is_open) {
+        return;
+    }
+    ShowOver(Target());
+    if (!file.isEmpty()) {
+        ShowPage(is_set_sound ? Page::SetPopup : Page::UnlockPopup);
+        const auto it = std::ranges::find(rows, tr("Sound"), &Row::label);
+        selected = it == rows.end() ? 0 : it - rows.begin();
+        TestSound(is_set_sound);
+    }
+}
+
 void AchievementMenu::AddSoundRows(std::vector<Row>& result, bool is_set,
                                    Settings::Setting<bool>& enabled,
                                    Settings::Setting<int>& volume) {
@@ -902,9 +935,13 @@ std::vector<AchievementMenu::Row> AchievementMenu::MakeTrackerRows() {
 std::vector<AchievementMenu::Row> AchievementMenu::MakeSoundFileRows() {
     const std::string directory =
         FileUtil::GetUserPath(FileUtil::UserPath::AchievementsDir) + "sounds/";
-    FileUtil::CreateFullPath(directory);
 
     std::vector<Row> result;
+    // Later, as the dialog runs its own event loop, and replaces the rows
+    result.push_back({.label = tr("Choose File..."), .confirm = [this] {
+                          QMetaObject::invokeMethod(this, &AchievementMenu::ChooseSoundFile,
+                                                    Qt::QueuedConnection);
+                      }});
     const auto add_file = [&](const QString& label, const QString& path) {
         result.push_back({
             .label = label,
@@ -923,7 +960,7 @@ std::vector<AchievementMenu::Row> AchievementMenu::MakeSoundFileRows() {
     add_file(tr("Built-in"), {});
     const auto files = QDir(QString::fromStdString(directory))
                            .entryInfoList(SoundFilters, QDir::Files, QDir::Name | QDir::IgnoreCase);
-    // It may have been chosen in the window, from any folder
+    // It can be in any folder
     const auto current = QString::fromStdString(GetSoundPath().GetValue());
     if (!current.isEmpty() && std::ranges::none_of(files, [&](const QFileInfo& file) {
             return file.absoluteFilePath() == current;
@@ -1256,7 +1293,6 @@ void AchievementMenu::PaintRows(QPainter& painter, const QRectF& screen) {
         break;
     case Page::SoundFiles:
         title = tr("Choose a Sound");
-        hint = tr("Add MP3 and WAV files to achievements/sounds in the user folder.");
         break;
     }
     if (!notice.isEmpty()) {

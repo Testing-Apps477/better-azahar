@@ -6,7 +6,6 @@
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDialogButtonBox>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -224,9 +223,8 @@ QGroupBox* ConfigureAchievementPopups::CreateSoundGroup(Settings::Setting<bool>&
     update_file();
 
     connect(choose_button, &QPushButton::clicked, this, [this, update_file, &path] {
-        const QString file = QFileDialog::getOpenFileName(
-            this, tr("Choose Sound"), QString::fromStdString(path.GetValue()),
-            tr("Sound files (*.wav *.mp3 *.ogg *.flac *.m4a *.aac *.wma);;All files (*)"));
+        const QString file =
+            AchievementSound::ChooseFile(this, QString::fromStdString(path.GetValue()));
         if (!file.isEmpty()) {
             path = file.toStdString();
             update_file();

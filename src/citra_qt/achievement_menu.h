@@ -171,6 +171,8 @@ private:
                       Settings::Setting<int>& volume);
     Settings::Setting<std::string>& GetSoundPath() const;
     void TestSound(bool is_set);
+    /// Shows the file dialog in place of the menu.
+    void ChooseSoundFile();
 
     std::size_t GetRowCount() const;
     qreal GetScale() const;
@@ -219,6 +221,7 @@ private:
     Page settings_origin = Page::Achievements;
     std::set<std::size_t> opened_entries;
     bool is_set_sound = false;
+    bool is_choosing_file = false;
 
     std::vector<ListRow> list_rows;
     qreal list_height = 0;

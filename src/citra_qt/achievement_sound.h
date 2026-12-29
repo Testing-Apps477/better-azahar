@@ -12,6 +12,7 @@
 
 class QAudioOutput;
 class QMediaPlayer;
+class QWidget;
 
 /// Plays a built-in sound, or a sound file of the user's choice instead.
 class AchievementSound : public QObject {
@@ -28,6 +29,9 @@ public:
      */
     void Play(const QString& custom_path, int volume_percent);
     void Stop();
+
+    /// Asks for a sound file. Returns an empty string if none was chosen.
+    static QString ChooseFile(QWidget* parent, const QString& current_path);
 
 signals:
     /// The chosen file can not be played.

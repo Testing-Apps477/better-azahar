@@ -4,9 +4,11 @@
 
 #include <QAudioDevice>
 #include <QAudioOutput>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QMediaDevices>
 #include <QMediaPlayer>
+#include <QStandardPaths>
 #include "citra_qt/achievement_sound.h"
 #include "common/settings.h"
 
@@ -79,4 +81,13 @@ void AchievementSound::CreatePlayer() {
             }
         },
         Qt::QueuedConnection);
+}
+
+QString AchievementSound::ChooseFile(QWidget* parent, const QString& current_path) {
+    const QString start = QFileInfo::exists(current_path)
+                              ? current_path
+                              : QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
+    return QFileDialog::getOpenFileName(
+        parent, tr("Choose Sound"), start,
+        tr("Sound files (*.mp3 *.wav *.ogg *.flac *.m4a *.aac *.wma);;All files (*)"));
 }
