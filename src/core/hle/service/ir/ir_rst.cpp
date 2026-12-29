@@ -1,6 +1,6 @@
-// Copyright 2015-2025 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
 #include <boost/serialization/base_object.hpp>
 #include <boost/serialization/shared_ptr.hpp>
@@ -89,12 +89,17 @@ void IR_RST::UpdateCallback(std::uintptr_t user_data, s64 cycles_late) {
 
         system.Movie().HandleIrRst(state, c_stick_x, c_stick_y);
     } else {
-        state.zl.Assign(zl_button->GetStatus());
-        state.zr.Assign(zr_button->GetStatus());
+        const bool is_blocked = Input::is_console_input_blocked;
+        state.zl.Assign(!is_blocked && zl_button->GetStatus());
+        state.zr.Assign(!is_blocked && zr_button->GetStatus());
 
         // Get current c-stick position and update c-stick direction
         float c_stick_x_f, c_stick_y_f;
         std::tie(c_stick_x_f, c_stick_y_f) = c_stick->GetStatus();
+        if (is_blocked) {
+            c_stick_x_f = 0.0f;
+            c_stick_y_f = 0.0f;
+        }
         constexpr int MAX_CSTICK_RADIUS = 0x9C; // Max value for a c-stick radius
         c_stick_x = static_cast<s16>(c_stick_x_f * MAX_CSTICK_RADIUS);
         c_stick_y = static_cast<s16>(c_stick_y_f * MAX_CSTICK_RADIUS);

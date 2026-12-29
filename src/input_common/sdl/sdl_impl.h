@@ -46,6 +46,12 @@ public:
 
     void GetSystemBatteryState(float& percentage, bool& charging) override;
 
+    std::vector<ControllerInfo> GetControllers() override;
+    u64 GetActivity() const override;
+
+    /// Remembers which controller was used last
+    void TrackActivity(const SDL_Event& event);
+
     /// Used by the Pollers during config
     std::atomic<bool> polling = false;
     Common::SPSCQueue<SDL_Event> event_queue;
@@ -70,6 +76,8 @@ private:
     std::shared_ptr<SDLButtonFactory> button_factory;
     std::shared_ptr<SDLAnalogFactory> analog_factory;
     std::shared_ptr<SDLMotionFactory> motion_factory;
+
+    std::atomic<u64> activity = 0;
 
     bool start_thread = false;
     std::atomic<bool> initialized = false;

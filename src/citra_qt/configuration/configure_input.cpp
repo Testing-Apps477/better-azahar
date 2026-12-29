@@ -5,16 +5,19 @@
 #include <algorithm>
 #include <memory>
 #include <utility>
+#include <QApplication>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QTimer>
 #include "citra_qt/configuration/config.h"
 #include "citra_qt/configuration/configure_input.h"
 #include "citra_qt/configuration/configure_motion_touch.h"
+#include "citra_qt/controller_profiles.h"
 #include "citra_qt/uisettings.h"
 #include "common/param_package.h"
 #include "core/core.h"
@@ -71,15 +74,13 @@ static QString AnalogToText(const Common::ParamPackage& param, const std::string
 
 ConfigureInput::ConfigureInput(Core::System& _system, QWidget* parent)
     : QWidget(parent), system(_system), ui(std::make_unique<Ui::ConfigureInput>()),
-      timeout_timer(std::make_unique<QTimer>()), poll_timer(std::make_unique<QTimer>()) {
+      timeout_timer(std::make_unique<QTimer>()), poll_timer(std::make_unique<QTimer>()),
+      controller_timer(std::make_unique<QTimer>()) {
     ui->setupUi(this);
     setFocusPolicy(Qt::ClickFocus);
 
-    for (const auto& profile : Settings::values.input_profiles) {
-        ui->profile->addItem(QString::fromStdString(profile.name));
-    }
-
-    ui->profile->setCurrentIndex(Settings::values.current_input_profile_index);
+    UpdateProfileList();
+    ui->autoSwitchProfiles->setChecked(UISettings::values.auto_switch_profiles);
 
     // clang-format off
     analog_sub_buttons = {
@@ -273,8 +274,6 @@ ConfigureInput::ConfigureInput(Core::System& _system, QWidget* parent)
         ui->buttonMotionTouch->setEnabled(true);
     });
 
-    ui->buttonDelete->setEnabled(ui->profile->count() > 1);
-
     connect(ui->buttonAutoMap, &QPushButton::clicked, this, &ConfigureInput::AutoMap);
     connect(ui->buttonClearAll, &QPushButton::clicked, this, &ConfigureInput::ClearAll);
     connect(ui->buttonRestoreDefaults, &QPushButton::clicked, this,
@@ -287,7 +286,13 @@ ConfigureInput::ConfigureInput(Core::System& _system, QWidget* parent)
         ApplyConfiguration();
         Settings::LoadProfile(i);
         LoadConfiguration();
+        emit ProfileChanged();
     });
+    connect(ui->buttonShowHotkeys, &QPushButton::clicked, this, &ConfigureInput::HotkeysRequested);
+    connect(ui->controller, &QComboBox::activated, this, &ConfigureInput::ChangeController);
+    connect(ui->allControllers, &QCheckBox::clicked, this, &ConfigureInput::ApplyConfiguration);
+    connect(controller_timer.get(), &QTimer::timeout, this, &ConfigureInput::CheckControllers);
+    controller_timer->start(1000);
 
     timeout_timer->setSingleShot(true);
     connect(timeout_timer.get(), &QTimer::timeout, this, [this]() { SetPollingResult({}, true); });
@@ -335,8 +340,18 @@ bool ConfigureInput::CheckForDuplicateMap(const Common::ParamPackage& params,
     return abort;
 }
 
+bool ConfigureInput::PrepareForInput(const Common::ParamPackage& params) {
+    const std::string old_controller = Settings::values.current_input_profile.controller_guid;
+    const bool should_map = ControllerProfiles::PrepareForInput(params, this);
+    if (Settings::values.current_input_profile.controller_guid != old_controller) {
+        LoadConfiguration();
+        emit ProfileChanged();
+    }
+    return should_map;
+}
+
 void ConfigureInput::SetBinding(InputBinding binding, const Common::ParamPackage& params) {
-    bool abort = CheckForDuplicateMap(params, binding);
+    const bool abort = !PrepareForInput(params) || CheckForDuplicateMap(params, binding);
     if (!abort) {
         if (binding.binding_type == InputBindingType::NativeButton) {
             const auto button_id = binding.index;
@@ -384,71 +399,26 @@ void ConfigureInput::SetBinding(InputBinding binding, const Common::ParamPackage
 }
 
 void ConfigureInput::ApplyConfiguration() {
-
     Settings::values.use_artic_base_controller = ui->use_artic_controller->isChecked();
     UISettings::values.use_on_screen_software_keyboard = ui->use_onscreen_keyboard->isChecked();
 
-    Settings::values.current_input_profile.maptype =
-        static_cast<Settings::InputMappingType>(ui->comboBoxMappingType->currentIndex());
+    auto& profile = Settings::values.current_input_profile;
+    if (ui->allControllers->isChecked()) {
+        profile.maptype = Settings::InputMappingType::AllControllers;
+    } else if (profile.maptype == Settings::InputMappingType::AllControllers) {
+        profile.maptype = Settings::InputMappingType::Guid;
+    }
 
-    std::transform(buttons_param.begin(), buttons_param.end(),
-                   Settings::values.current_input_profile.buttons.begin(),
-                   [](Common::ParamPackage& param) {
-                       if (param.Get("engine", "keyboard") == "sdl") {
-                           if (Settings::values.current_input_profile.maptype ==
-                               Settings::InputMappingType::AllControllers)
-                               param.Set("maptype", "all");
-                           else if (Settings::values.current_input_profile.maptype ==
-                                    Settings::InputMappingType::Guid)
-                               param.Set("maptype", "guid");
-                           else
-                               param.Set("maptype", "guid+port");
-                       } else {
-                           param.Erase("maptype");
-                       }
-                       return param.Serialize();
-                   });
-    std::transform(analogs_param.begin(), analogs_param.end(),
-                   Settings::values.current_input_profile.analogs.begin(),
-                   [this](Common::ParamPackage& param) {
-                       if (param.Get("engine", "keyboard") == "sdl") {
-                           if (Settings::values.current_input_profile.maptype ==
-                               Settings::InputMappingType::AllControllers) {
-                               param.Set("maptype", "all");
-                           } else if (Settings::values.current_input_profile.maptype ==
-                                      Settings::InputMappingType::Guid) {
-                               param.Set("maptype", "guid");
-                           } else {
-                               param.Set("maptype", "guid+port");
-                           }
-                       } else if (param.Get("engine", "keyboard") == "analog_from_button") {
-                           for (int sub_button_id = 0; sub_button_id < ANALOG_SUB_BUTTONS_NUM - 1;
-                                ++sub_button_id) {
-                               auto dir = param.Get(analog_sub_buttons[sub_button_id], "");
-                               if (dir != "") {
-                                   auto dir_param = Common::ParamPackage(param.Get(dir, ""));
-                                   if (Settings::values.current_input_profile.maptype ==
-                                       Settings::InputMappingType::AllControllers) {
-                                       dir_param.Set("maptype", "all");
-                                   } else if (Settings::values.current_input_profile.maptype ==
-                                              Settings::InputMappingType::Guid) {
-                                       dir_param.Set("maptype", "guid");
-                                   } else {
-                                       dir_param.Set("maptype", "guid+port");
-                                   }
-                                   param.Set(dir, dir_param.Serialize());
-                               }
-                           }
-                       } else {
-                           param.Erase("maptype");
-                       }
-                       return param.Serialize();
-                   });
+    const auto serialize = [](const Common::ParamPackage& param) { return param.Serialize(); };
+    std::ranges::transform(buttons_param, profile.buttons.begin(), serialize);
+    std::ranges::transform(analogs_param, profile.analogs.begin(), serialize);
+    ControllerProfiles::ApplyMappingType(profile);
     Settings::SaveProfile(Settings::values.current_input_profile_index);
 }
 
 void ConfigureInput::ApplyProfile() {
     Settings::values.current_input_profile_index = ui->profile->currentIndex();
+    UISettings::values.auto_switch_profiles = ui->autoSwitchProfiles->isChecked();
 }
 
 void ConfigureInput::EmitInputKeysChanged() {
@@ -564,8 +534,7 @@ QMap<QKeySequence, ConfigureInput::InputBinding> ConfigureInput::GetUsedKeyboard
 
 void ConfigureInput::LoadConfiguration() {
     ui->use_artic_controller->setChecked(Settings::values.use_artic_base_controller.GetValue());
-    ui->comboBoxMappingType->setCurrentIndex(
-        static_cast<int>(Settings::values.current_input_profile.maptype));
+    UpdateControllerList();
     ui->use_artic_controller->setEnabled(!system.IsPoweredOn());
     ui->use_onscreen_keyboard->setChecked(
         UISettings::values.use_on_screen_software_keyboard.GetValue());
@@ -717,8 +686,10 @@ void ConfigureInput::AutoMap() {
         return;
     }
     input_setter = [this](const Common::ParamPackage& params) {
-        MapFromButton(params);
-        ApplyConfiguration();
+        if (PrepareForInput(params)) {
+            MapFromButton(params);
+            ApplyConfiguration();
+        }
     };
     device_pollers = InputCommon::Polling::GetPollers(InputCommon::Polling::DeviceType::Button);
     want_keyboard_keys = false;
@@ -812,10 +783,9 @@ void ConfigureInput::NewProfile() {
 
     ApplyConfiguration();
     Settings::CreateProfile(name.toStdString());
-    ui->profile->addItem(name);
-    ui->profile->setCurrentIndex(Settings::values.current_input_profile_index);
+    UpdateProfileList();
     LoadConfiguration();
-    ui->buttonDelete->setEnabled(ui->profile->count() > 1);
+    emit ProfileChanged();
     ui->buttonNew->setEnabled(true);
 }
 
@@ -827,18 +797,17 @@ void ConfigureInput::DeleteProfile() {
         ui->buttonDelete->setEnabled(true);
         return;
     }
-    const int index = ui->profile->currentIndex();
-    ui->profile->removeItem(index);
-    ui->profile->setCurrentIndex(0);
-    Settings::DeleteProfile(index);
+    Settings::DeleteProfile(ui->profile->currentIndex());
+    UpdateProfileList();
     LoadConfiguration();
-    ui->buttonDelete->setEnabled(ui->profile->count() > 1);
+    emit ProfileChanged();
 }
 
 void ConfigureInput::RenameProfile() {
     ui->buttonRename->setEnabled(false);
-    const QString new_name = QInputDialog::getText(this, tr("Rename Profile"), tr("New name:"));
-    if (new_name.isEmpty()) {
+    const QString new_name = QInputDialog::getText(this, tr("Rename Profile"), tr("New name:"),
+                                                   QLineEdit::Normal, ui->profile->currentText());
+    if (new_name.isEmpty() || new_name == ui->profile->currentText()) {
         ui->buttonRename->setEnabled(true);
         return;
     }
@@ -861,4 +830,114 @@ bool ConfigureInput::IsProfileNameDuplicate(const QString& name) const {
 void ConfigureInput::WarnProposedProfileNameIsDuplicate() {
     QMessageBox::warning(this, tr("Duplicate profile name"),
                          tr("Profile name already exists. Please choose a different name."));
+}
+
+void ConfigureInput::UpdateProfileList() {
+    const QSignalBlocker blocker(ui->profile);
+    ui->profile->clear();
+    for (const auto& profile : Settings::values.input_profiles) {
+        ui->profile->addItem(QString::fromStdString(profile.name));
+    }
+    ui->profile->setCurrentIndex(Settings::values.current_input_profile_index);
+    ui->buttonDelete->setEnabled(ui->profile->count() > 1);
+}
+
+void ConfigureInput::UpdateControllerList() {
+    const auto& current = Settings::values.current_input_profile;
+    QList<std::pair<QString, QString>> items{{tr("None, only the keyboard"), QString{}}};
+    const auto add = [&items](const std::string& name, const std::string& guid_, bool connected) {
+        const QString guid = QString::fromStdString(guid_);
+        if (std::ranges::find(items, guid, &std::pair<QString, QString>::second) != items.end()) {
+            return;
+        }
+        QString text = name.empty() ? tr("Controller %1").arg(guid) : QString::fromStdString(name);
+        if (!connected) {
+            text = tr("%1 (not connected)").arg(text);
+        }
+        // Tells apart those that have the same name
+        const QString base = text;
+        for (int i = 2;
+             std::ranges::find(items, text, &std::pair<QString, QString>::first) != items.end();
+             ++i) {
+            text = QStringLiteral("%1 #%2").arg(base).arg(i);
+        }
+        items.emplace_back(text, guid);
+    };
+    for (const auto& controller : InputCommon::GetControllers()) {
+        add(controller.name, controller.guid, true);
+    }
+    for (const auto& profile : Settings::values.input_profiles) {
+        add(profile.controller_name, profile.controller_guid, false);
+    }
+    add(current.controller_name, current.controller_guid, false);
+
+    bool is_same = ui->controller->count() == items.size();
+    for (int i = 0; is_same && i < items.size(); ++i) {
+        is_same = ui->controller->itemText(i) == items[i].first &&
+                  ui->controller->itemData(i).toString() == items[i].second;
+    }
+    // An open list would close
+    if (!is_same) {
+        ui->controller->clear();
+        for (const auto& [text, guid] : items) {
+            ui->controller->addItem(text, guid);
+        }
+    }
+    ui->controller->setCurrentIndex(
+        ui->controller->findData(QString::fromStdString(current.controller_guid)));
+
+    ui->allControllers->setEnabled(!current.controller_guid.empty());
+    ui->allControllers->setChecked(!current.controller_guid.empty() &&
+                                   current.maptype == Settings::InputMappingType::AllControllers);
+}
+
+void ConfigureInput::ChangeController() {
+    auto& profile = Settings::values.current_input_profile;
+    const std::string guid = ui->controller->currentData().toString().toStdString();
+    if (guid == profile.controller_guid) {
+        return;
+    }
+    if (guid.empty()) {
+        ControllerProfiles::SetController(profile, {}, {});
+        ControllerProfiles::LoadDefaultHotkeys(profile);
+        RestoreDefaults();
+    } else {
+        InputCommon::ControllerInfo info{.guid = guid};
+        for (const auto& other : Settings::values.input_profiles) {
+            if (other.controller_guid == guid) {
+                info.name = other.controller_name;
+            }
+        }
+        for (const auto& controller : InputCommon::GetControllers()) {
+            if (controller.guid == guid) {
+                info = controller;
+            }
+        }
+        if (profile.controller_guid.empty() && info.is_gamepad) {
+            ControllerProfiles::MapController(profile, info);
+        } else {
+            ControllerProfiles::SetController(profile, info.guid, info.name);
+        }
+    }
+    Settings::SaveProfile(Settings::values.current_input_profile_index);
+    LoadConfiguration();
+    emit ProfileChanged();
+}
+
+void ConfigureInput::CheckControllers() {
+    // Not while something is being mapped or selected
+    if (!isVisible() || input_setter || QApplication::activePopupWidget() ||
+        QApplication::activeModalWidget() != window()) {
+        return;
+    }
+    const std::string old_controller = Settings::values.current_input_profile.controller_guid;
+    if (ui->autoSwitchProfiles->isChecked() && ControllerProfiles::AddMissingProfiles()) {
+        UpdateProfileList();
+    }
+    if (Settings::values.current_input_profile.controller_guid != old_controller) {
+        LoadConfiguration();
+        emit ProfileChanged();
+    } else {
+        UpdateControllerList();
+    }
 }

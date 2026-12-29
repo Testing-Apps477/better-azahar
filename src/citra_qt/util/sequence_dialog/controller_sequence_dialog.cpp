@@ -1,32 +1,27 @@
 // Copyright 2026 Citra Emulator Project / Azahar Emulator Project
-// Licensed under GPLv2 or any later version
-// Refer to the misc/licenses/gplv2.txt file included.
+// Licensed under GPLv3 or any later version
+// Refer to the LICENSE.txt file included.
 
-#include <iostream>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QTimer>
 #include <QVBoxLayout>
 #include "citra_qt/hotkeys.h"
+#include "citra_qt/util/sequence_dialog/controller_sequence_dialog.h"
 #include "common/param_package.h"
-#include "configuration/configure_hotkeys_controller.h"
-#include "configuration/configure_input.h"
-#include "controller_sequence_dialog.h"
-#include "util/sequence_dialog/controller_sequence_dialog.h"
 
 ControllerSequenceDialog::ControllerSequenceDialog(QWidget* parent)
     : QDialog(parent), poll_timer(std::make_unique<QTimer>()) {
-    setWindowTitle(tr("Press then release one or two controller buttons"));
+    setWindowTitle(tr("Set Controller Hotkey"));
 
-    auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     buttons->setCenterButtons(true);
 
-    textBox = new QLabel(QStringLiteral("Waiting..."), this);
+    textBox = new QLabel(tr("Press a button on the controller, or two at once..."), this);
     auto* const layout = new QVBoxLayout(this);
     layout->addWidget(textBox);
     layout->addWidget(buttons);
 
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(this, &QDialog::finished, this, [this](int) { StopPolling(); });
 
@@ -81,10 +76,12 @@ void ControllerSequenceDialog::LaunchPollers() {
                 } else { // button release
                     downCount--;
                     if (downCount <= 0) {
-                        // buttons all released, show the saved sequence and prepare to start again
-                        textBox->setText(HotkeyRegistry::SequenceToString(key_sequence));
-                        params1 = Common::ParamPackage();
-                        params2 = Common::ParamPackage();
+                        downCount = 0;
+                        // Empty if the button was already held before the dialog opened
+                        if (!key_sequence.isEmpty()) {
+                            accept();
+                            return;
+                        }
                     }
                 }
             }

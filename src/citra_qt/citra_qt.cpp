@@ -55,6 +55,7 @@
 #include "citra_qt/configuration/configure_achievement_popups.h"
 #include "citra_qt/configuration/configure_dialog.h"
 #include "citra_qt/configuration/configure_per_game.h"
+#include "citra_qt/controller_profiles.h"
 #include "citra_qt/debugger/console.h"
 #include "citra_qt/debugger/graphics/graphics.h"
 #include "citra_qt/debugger/graphics/graphics_breakpoints.h"
@@ -495,6 +496,12 @@ GMainWindow::GMainWindow(Core::System& system_)
     InitializeRecentFileMenuActions();
     InitializeSaveStateMenuActions();
     InitializeHotkeys();
+
+    controller_profiles = new ControllerProfiles(this);
+    connect(controller_profiles, &ControllerProfiles::ProfileSwitched, this,
+            &GMainWindow::OnInputProfileSwitched);
+    connect(controller_profiles, &ControllerProfiles::ProfileCreated, this,
+            [this] { config->Save(); });
 
     SetDefaultUIGeometry();
     RestoreUIState();
@@ -1066,6 +1073,16 @@ void GMainWindow::InitializeHotkeys() {
         SetTurboEnabled(held);
     };
     hotkey_registry.SetHoldCallback(main_window, turbo_hold, turbo_callback);
+}
+
+void GMainWindow::OnInputProfileSwitched() {
+    hotkey_registry.LoadControllerHotkeys();
+    system.ReloadInputDevices();
+    achievement_menu->ReloadButtons();
+    statusBar()->showMessage(
+        tr("Controller profile: %1")
+            .arg(QString::fromStdString(Settings::values.current_input_profile.name)),
+        3000);
 }
 
 void GMainWindow::SetDefaultUIGeometry() {
@@ -3215,6 +3232,8 @@ void GMainWindow::OnLoadState() {
 }
 
 void GMainWindow::OnConfigure() {
+    // The profiles are edited in there
+    controller_profiles->Suspend();
     game_list->SetDirectoryWatcherEnabled(false);
     Settings::SetConfiguringGlobal(true);
     ConfigureDialog configureDialog(this, hotkey_registry, system, gl_renderer, physical_devices,
@@ -3288,6 +3307,7 @@ void GMainWindow::OnConfigure() {
         Settings::values.touch_from_button_maps = old_touch_from_button_maps;
         Settings::LoadProfile(old_input_profile_index);
     }
+    controller_profiles->Resume();
 }
 
 void GMainWindow::OnLoadAmiibo() {

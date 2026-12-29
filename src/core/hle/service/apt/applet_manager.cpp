@@ -1752,13 +1752,14 @@ void AppletManager::ButtonUpdateEvent(std::uintptr_t user_data, s64 cycles_late)
             input = hid->GetInputOverride();
         }
 
-        const bool home_state = home_button->GetStatus() || input.home;
+        const bool is_blocked = Input::is_console_input_blocked;
+        const bool home_state = (!is_blocked && home_button->GetStatus()) || input.home;
         if (home_state && !last_home_button_state) {
             SendNotification(Notification::HomeButtonSingle);
         }
         last_home_button_state = home_state;
 
-        const bool power_state = power_button->GetStatus() || input.power;
+        const bool power_state = (!is_blocked && power_button->GetStatus()) || input.power;
         if (power_state && !last_power_button_state) {
             SendNotificationToAll(Notification::PowerButtonClick);
         }

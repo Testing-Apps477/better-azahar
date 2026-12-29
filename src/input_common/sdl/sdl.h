@@ -32,6 +32,9 @@ public:
     virtual Pollers GetPollers(Polling::DeviceType type) = 0;
 
     virtual void GetSystemBatteryState(float& percentage, bool& charging) = 0;
+
+    virtual std::vector<ControllerInfo> GetControllers() = 0;
+    virtual u64 GetActivity() const = 0;
 };
 
 class NullState : public State {
@@ -43,6 +46,14 @@ public:
     void GetSystemBatteryState(float& percentage, bool& charging) override {
         percentage = 1.0f;
         charging = true;
+    }
+
+    std::vector<ControllerInfo> GetControllers() override {
+        return {};
+    }
+
+    u64 GetActivity() const override {
+        return 0;
     }
 };
 

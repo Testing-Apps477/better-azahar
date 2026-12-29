@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "common/common_types.h"
 
 namespace Common {
 class ParamPackage;
@@ -52,6 +53,21 @@ struct BatteryState {
 };
 
 BatteryState GetSystemBatteryState();
+
+struct ControllerInfo {
+    std::string guid;
+    std::string name;
+    /// Whether its buttons are known, so that they can be mapped automatically
+    bool is_gamepad = false;
+    /// The value of GetControllerActivity when it was connected or used last
+    u64 last_used = 0;
+};
+
+/// Returns the controllers that are connected.
+std::vector<ControllerInfo> GetControllers();
+
+/// Counts up when a controller is connected, disconnected or used. Can be polled cheaply.
+u64 GetControllerActivity();
 
 namespace Polling {
 

@@ -25,7 +25,6 @@ class ConfigureGeneral;
 class ConfigureSystem;
 class ConfigureInput;
 class ConfigureHotkeys;
-class ConfigureControllerHotkeys;
 class ConfigureGraphics;
 class ConfigureLayout;
 class ConfigureEnhancements;
@@ -70,7 +69,6 @@ private:
     std::unique_ptr<ConfigureSystem> system_tab;
     std::unique_ptr<ConfigureInput> input_tab;
     std::unique_ptr<ConfigureHotkeys> hotkeys_tab;
-    std::unique_ptr<ConfigureControllerHotkeys> hotkeys_controller_tab;
     std::unique_ptr<ConfigureGraphics> graphics_tab;
     std::unique_ptr<ConfigureEnhancements> enhancements_tab;
     std::unique_ptr<ConfigureLayout> layout_tab;
@@ -80,6 +78,9 @@ private:
     std::unique_ptr<ConfigureStorage> storage_tab;
     std::unique_ptr<ConfigureWeb> web_tab;
     std::unique_ptr<ConfigureUi> ui_tab;
+
+    /// Has the input and hotkeys tabs, so that everything for the controls is on one page
+    QWidget* controls_page;
 
     /// What is shown for each of the tabs above
     std::map<QWidget*, PageScrollArea*> pages;

@@ -217,12 +217,21 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         state.debug.Assign(buttons[Debug - BUTTON_HID_BEGIN]->GetStatus());
         state.gpio14.Assign(buttons[Gpio14 - BUTTON_HID_BEGIN]->GetStatus());
 
+        const bool is_blocked = Input::is_console_input_blocked;
+        if (is_blocked) {
+            state.hex = 0;
+        }
+
         const InputOverride input = GetInputOverride();
         state.hex |= input.buttons;
 
         // Get current circle pad position and update circle pad direction
         float circle_pad_x_f, circle_pad_y_f;
         std::tie(circle_pad_x_f, circle_pad_y_f) = circle_pad->GetStatus();
+        if (is_blocked) {
+            circle_pad_x_f = 0.0f;
+            circle_pad_y_f = 0.0f;
+        }
 
         // xperia64: 0x9A seems to be the calibrated limit of the circle pad
         // Verified by using Input Redirector with very large-value digital inputs

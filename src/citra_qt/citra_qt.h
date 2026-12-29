@@ -33,6 +33,7 @@
 // Needs to be included at the end due to https://bugreports.qt.io/browse/QTBUG-73263
 #include <filesystem>
 
+class ControllerProfiles;
 class AboutDialog;
 class QtConfig;
 class ClickableLabel;
@@ -323,6 +324,7 @@ private slots:
     void OnToggleFilterBar();
     void OnDisplayTitleBars(bool);
     void InitializeHotkeys();
+    void OnInputProfileSwitched();
     void ToggleFullscreen();
     void ToggleSecondaryFullscreen();
     void ChangeScreenLayout();
@@ -534,6 +536,7 @@ private:
     QStringList default_theme_paths;
 
     HotkeyRegistry hotkey_registry;
+    ControllerProfiles* controller_profiles = nullptr;
 
     std::shared_ptr<Camera::QtMultimediaCameraHandlerFactory> qt_cameras;
 

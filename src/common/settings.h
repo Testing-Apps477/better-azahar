@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -489,6 +490,14 @@ struct InputProfile {
     u16 udp_input_port;
     u8 udp_pad_index;
     InputMappingType maptype = Settings::InputMappingType::GuidPort;
+
+    /// GUID of the controller that this profile belongs to. Empty if it is for the keyboard.
+    std::string controller_guid;
+    std::string controller_name;
+    /// While it is set, the hotkeys of the controller only work while this button is held.
+    std::string hotkey_button;
+    /// The controller buttons of each hotkey, by the name of the hotkey.
+    std::map<std::string, std::string> hotkeys;
 };
 
 struct TouchFromButtonMap {

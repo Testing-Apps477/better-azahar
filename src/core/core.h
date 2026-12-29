@@ -434,6 +434,9 @@ public:
     /// Applies any changes to settings to this core instance.
     void ApplySettings();
 
+    /// Recreates the input devices of the emulated console from the current input profile
+    void ReloadInputDevices();
+
     void RegisterAppLoaderEarly(std::unique_ptr<Loader::AppLoader>& loader);
 
     void InsertCartridge(const std::string& path);

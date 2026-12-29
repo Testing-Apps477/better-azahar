@@ -4,11 +4,14 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
+#include <utility>
 #include <QKeySequence>
 #include <QSettings>
 #include <QVariant>
 #include <QVector>
 #include "citra_qt/configuration/config.h"
+#include "citra_qt/controller_profiles.h"
 #include "citra_qt/setting_qkeys.h"
 #include "common/file_util.h"
 #include "common/settings.h"
@@ -16,6 +19,14 @@
 #include "input_common/main.h"
 #include "input_common/udp/client.h"
 #include "network/network.h"
+
+namespace {
+const QString controller_guid_key = QStringLiteral("controller_guid");
+const QString controller_name_key = QStringLiteral("controller_name");
+const QString hotkey_button_key = QStringLiteral("hotkey_button");
+const QString controller_hotkeys_key = QStringLiteral("controller_hotkeys");
+const QString auto_switch_profiles_key = QStringLiteral("auto_switch_profiles");
+} // namespace
 
 QtConfig::QtConfig(const std::string& config_name, ConfigType config_type) : type{config_type} {
     global = config_type == ConfigType::GlobalConfig;
@@ -352,11 +363,8 @@ void QtConfig::ReadControlValues() {
     qt_config->beginGroup(QStringLiteral("Controls"));
 
     ReadBasicSetting(Settings::values.use_artic_base_controller);
-
-    UISettings::values.controller_hotkey_maptype = static_cast<Settings::InputMappingType>(
-        ReadSetting(Settings::QKeys::controller_hotkey_maptype,
-                    static_cast<int>(Settings::InputMappingType::AllControllers))
-            .toInt());
+    UISettings::values.auto_switch_profiles =
+        qt_config->value(auto_switch_profiles_key, true).toBool();
 
     int num_touch_from_button_maps =
         qt_config->beginReadArray(Settings::QKeys::touch_from_button_maps);
@@ -450,6 +458,21 @@ void QtConfig::ReadControlValues() {
                 .toInt());
         profile.udp_pad_index =
             static_cast<u8>(ReadSetting(Settings::QKeys::udp_pad_index, 0).toUInt());
+
+        if (qt_config->contains(controller_guid_key)) {
+            profile.controller_guid =
+                qt_config->value(controller_guid_key).toString().toStdString();
+            profile.controller_name =
+                qt_config->value(controller_name_key).toString().toStdString();
+            profile.hotkey_button = qt_config->value(hotkey_button_key).toString().toStdString();
+            // The name of each hotkey, followed by its buttons
+            const QStringList hotkeys = qt_config->value(controller_hotkeys_key).toStringList();
+            for (qsizetype i = 0; i + 1 < hotkeys.size(); i += 2) {
+                profile.hotkeys[hotkeys[i].toStdString()] = hotkeys[i + 1].toStdString();
+            }
+        } else {
+            old_profiles.push_back(Settings::values.input_profiles.size());
+        }
         Settings::values.input_profiles.emplace_back(std::move(profile));
     };
 
@@ -781,6 +804,21 @@ void QtConfig::ReadShortcutValues() {
     }
 
     qt_config->endGroup();
+
+    if (!old_profiles.empty()) {
+        // The hotkeys of controllers used to be the same for all profiles
+        std::map<std::string, std::string> hotkeys;
+        for (const auto& shortcut : UISettings::values.shortcuts) {
+            if (!shortcut.shortcut.controller_keyseq.isEmpty()) {
+                hotkeys[shortcut.name.toStdString()] =
+                    shortcut.shortcut.controller_keyseq.toStdString();
+            }
+        }
+        for (const std::size_t index : std::exchange(old_profiles, {})) {
+            ControllerProfiles::UpgradeProfile(Settings::values.input_profiles[index], hotkeys);
+        }
+        Settings::LoadProfile(Settings::values.current_input_profile_index);
+    }
 }
 
 void QtConfig::ReadSystemValues() {
@@ -1057,9 +1095,7 @@ void QtConfig::SaveControlValues() {
     qt_config->beginGroup(QStringLiteral("Controls"));
 
     WriteBasicSetting(Settings::values.use_artic_base_controller);
-    WriteSetting(Settings::QKeys::controller_hotkey_maptype,
-                 static_cast<int>(UISettings::values.controller_hotkey_maptype.GetValue()),
-                 static_cast<int>(Settings::InputMappingType::GuidPort));
+    qt_config->setValue(auto_switch_profiles_key, UISettings::values.auto_switch_profiles);
     WriteSetting(Settings::QKeys::profile, Settings::values.current_input_profile_index, 0);
     qt_config->beginWriteArray(QStringLiteral("profiles"));
     for (std::size_t p = 0; p < Settings::values.input_profiles.size(); ++p) {
@@ -1100,6 +1136,17 @@ void QtConfig::SaveControlValues() {
         WriteSetting(Settings::QKeys::udp_input_port, profile.udp_input_port,
                      InputCommon::CemuhookUDP::DEFAULT_PORT);
         WriteSetting(Settings::QKeys::udp_pad_index, profile.udp_pad_index, 0);
+
+        qt_config->setValue(controller_guid_key, QString::fromStdString(profile.controller_guid));
+        qt_config->setValue(controller_name_key, QString::fromStdString(profile.controller_name));
+        qt_config->setValue(hotkey_button_key, QString::fromStdString(profile.hotkey_button));
+        QStringList hotkeys;
+        for (const auto& [name, buttons] : profile.hotkeys) {
+            if (!buttons.empty()) {
+                hotkeys << QString::fromStdString(name) << QString::fromStdString(buttons);
+            }
+        }
+        qt_config->setValue(controller_hotkeys_key, hotkeys);
     }
     qt_config->endArray();
 

@@ -139,4 +139,6 @@ private:
     std::unique_ptr<QSettings> qt_config;
     std::string qt_config_loc;
     bool global;
+    /// Input profiles from before each one had its own controller and hotkeys
+    std::vector<std::size_t> old_profiles;
 };

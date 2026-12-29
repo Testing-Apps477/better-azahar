@@ -7,6 +7,8 @@
 #include <QtGlobal>
 #include "citra_qt/hotkeys.h"
 #include "citra_qt/uisettings.h"
+#include "common/param_package.h"
+#include "common/settings.h"
 #include "input_common/main.h"
 
 HotkeyRegistry::HotkeyRegistry() = default;
@@ -25,34 +27,45 @@ void HotkeyRegistry::SaveHotkeys() {
         }
     }
 }
-void HotkeyRegistry::UpdateControllerHotkey(QString name, Hotkey& hk) {
-    if (hk.controller_keyseq.isEmpty()) {
-        buttonMonitor.removeButton(name);
-    } else {
-        QStringList paramList = hk.controller_keyseq.split(QStringLiteral("||"));
-        if (paramList.length() > 0) {
-            hk.button_device =
-                Input::CreateDevice<Input::ButtonDevice>(paramList.value(0).toStdString());
-            if (paramList.length() > 1) {
-                hk.button_device2 =
-                    Input::CreateDevice<Input::ButtonDevice>(paramList.value(1).toStdString());
-            }
-            buttonMonitor.addButton(name, &hk);
-        }
+
+void HotkeyRegistry::UpdateControllerHotkey(const QString& name, Hotkey& hk) {
+    const QStringList inputs = hk.controller_keyseq.split(QStringLiteral("||"), Qt::SkipEmptyParts);
+    const auto create = [&inputs](qsizetype index) {
+        return index < inputs.size()
+                   ? Input::CreateDevice<Input::ButtonDevice>(inputs[index].toStdString())
+                   : nullptr;
+    };
+    hk.button_device = create(0);
+    hk.button_device2 = create(1);
+    if (hk.button_device) {
+        buttonMonitor.addButton(name, &hk);
     }
 }
+
+void HotkeyRegistry::LoadControllerHotkeys() {
+    buttonMonitor.clear();
+    const auto& profile = Settings::values.current_input_profile;
+    for (auto& [group, hotkeys] : hotkey_groups) {
+        for (auto& [name, hk] : hotkeys) {
+            const auto it = profile.hotkeys.find(name.toStdString());
+            hk.controller_keyseq =
+                it == profile.hotkeys.end() ? QString{} : QString::fromStdString(it->second);
+            UpdateControllerHotkey(name, hk);
+        }
+    }
+    buttonMonitor.setHotkeyButton(
+        profile.hotkey_button.empty() || profile.hotkey_button == Common::ParamPackage{}.Serialize()
+            ? nullptr
+            : Input::CreateDevice<Input::ButtonDevice>(profile.hotkey_button));
+}
+
 void HotkeyRegistry::LoadHotkeys() {
     // Make sure NOT to use a reference here because it would become invalid once we call
     // beginGroup()
     for (auto shortcut : UISettings::values.shortcuts) {
         Hotkey& hk = hotkey_groups[shortcut.group][shortcut.name];
-        if (!shortcut.shortcut.keyseq.isEmpty() || !shortcut.shortcut.controller_keyseq.isEmpty()) {
-            hk.keyseq =
-                QKeySequence::fromString(shortcut.shortcut.keyseq, QKeySequence::NativeText);
-            hk.context = static_cast<Qt::ShortcutContext>(shortcut.shortcut.context);
-            hk.controller_keyseq = shortcut.shortcut.controller_keyseq;
-        }
-        UpdateControllerHotkey(shortcut.name, hk);
+        hk.keyseq = QKeySequence::fromString(shortcut.shortcut.keyseq, QKeySequence::NativeText);
+        hk.context = static_cast<Qt::ShortcutContext>(shortcut.shortcut.context);
 
         for (auto const& [_, hotkey_shortcut] : hk.shortcuts) {
             if (hotkey_shortcut) {
@@ -61,6 +74,7 @@ void HotkeyRegistry::LoadHotkeys() {
             }
         }
     }
+    LoadControllerHotkeys();
 }
 
 QShortcut* HotkeyRegistry::GetHotkey(const QString& group, const QString& action, QObject* widget) {
